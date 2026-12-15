@@ -1,0 +1,25 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth.repositories import AuthRepositoryMixin
+from app.families.repositories import FamilyRepositoryMixin
+from app.learning.repositories import LearningRepositoryMixin
+from app.reports.repositories import ReportRepositoryMixin
+from app.teaching.repositories import TeachingRepositoryMixin
+
+
+class SqlAlchemyRepository(
+    AuthRepositoryMixin,
+    FamilyRepositoryMixin,
+    LearningRepositoryMixin,
+    TeachingRepositoryMixin,
+    ReportRepositoryMixin,
+):
+    def __init__(self, db: Session):
+        self.db = db
+
+    def health(self) -> None:
+        self.db.execute(select(1))
+
+    def commit(self) -> None:
+        self.db.commit()

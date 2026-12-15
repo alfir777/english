@@ -1,0 +1,58 @@
+"""Validated application settings loaded from the environment and optional .env file."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .types import AppConfig
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: Literal["development", "production"] = Field(
+        "development", validation_alias="APP_ENV"
+    )
+    database_url: str = Field("sqlite:///./english.db", validation_alias="DATABASE_URL")
+    session_secret: str | None = Field(None, validation_alias="SESSION_SECRET")
+    public_base_url: str | None = Field(None, validation_alias="PUBLIC_BASE_URL")
+    smtp_host: str | None = Field(None, validation_alias="SMTP_HOST")
+    smtp_port: int = Field(587, ge=1, le=65535, validation_alias="SMTP_PORT")
+    smtp_user: str | None = Field(None, validation_alias="SMTP_USER")
+    smtp_password: str | None = Field(None, validation_alias="SMTP_PASSWORD")
+    smtp_from: str | None = Field(None, validation_alias="SMTP_FROM")
+    teacher_password: str | None = Field(None, validation_alias="TEACHER_PASSWORD")
+
+    @property
+    def production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def smtp_ready(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from and self.public_base_url)
+
+    @property
+    def app_config(self) -> AppConfig:
+        return AppConfig(
+            production=self.production,
+            smtp_ready=self.smtp_ready,
+        )
+
+    @model_validator(mode="after")
+    def validate_production(self) -> "Settings":
+        if self.production and (
+            not self.session_secret
+            or len(self.session_secret) < 32
+            or not self.database_url.startswith("postgresql")
+        ):
+            raise ValueError(
+                "Production requires SESSION_SECRET (32+ chars) and PostgreSQL DATABASE_URL"
+            )
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
