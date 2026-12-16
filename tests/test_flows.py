@@ -1,0 +1,114 @@
+import os
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+os.environ["DATABASE_URL"] = "sqlite:////tmp/english-jatu-test.db"
+os.environ["APP_ENV"] = "development"
+
+from app.auth.models import UserModel  # noqa: E402
+from app.content import seed_lessons  # noqa: E402
+from app.core.mail import SmtpResetEmailSender  # noqa: E402
+from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.learning.models import LessonModel  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import hash_password  # noqa: E402
+
+
+def csrf(client: TestClient) -> str:
+    return client.get("/api/v1/session").json()["csrf"]
+
+
+def login(client: TestClient, identifier: str, password: str) -> None:
+    response = client.post("/api/v1/login", json={"csrf": csrf(client), "identifier": identifier, "password": password})
+    assert response.status_code == 200, response.text
+
+
+def setup_function():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed_lessons(db)
+        db.add(UserModel(email="teacher@example.com", name="Teacher", role="teacher", password_hash=hash_password("teacher-password-123")))
+        db.commit()
+
+
+def teardown_function():
+    engine.dispose()
+    Path("/tmp/english-jatu-test.db").unlink(missing_ok=True)
+
+
+def test_closed_signup_and_parent_child_isolation():
+    with TestClient(app) as teacher, TestClient(app) as parent, TestClient(app) as outsider, TestClient(app) as child:
+        assert parent.post("/api/v1/register", json={"csrf": csrf(parent), "email": "parent@example.com", "name": "Parent", "password": "parent-password-123", "role": "parent"}).status_code == 403
+        login(teacher, "teacher@example.com", "teacher-password-123")
+        response = teacher.patch("/api/v1/teacher/signup", json={"csrf": csrf(teacher), "open": True})
+        assert response.status_code == 200
+        response = parent.post("/api/v1/register", json={"csrf": csrf(parent), "email": "parent@example.com", "name": "Parent", "password": "parent-password-123", "role": "parent"})
+        assert response.status_code == 200
+        response = parent.post("/api/v1/children", json={"csrf": csrf(parent), "name": "Child", "username": "child_one", "password": "child-password-123", "parent_confirmed": True})
+        assert response.status_code == 200
+        child_id = response.json()["child"]["id"]
+        login(child, "child_one", "child-password-123")
+        assert parent.get("/api/v1/parent").json()["children"][0]["id"] == child_id
+        outsider.post("/api/v1/register", json={"csrf": csrf(outsider), "email": "other@example.com", "name": "Other", "password": "other-password-123", "role": "parent"})
+        assert outsider.get("/api/v1/parent").json()["children"] == []
+        assert outsider.post("/api/v1/children", json={"csrf": csrf(outsider), "name": "Fake", "username": "fake_child", "password": "some-password-123", "parent_confirmed": False}).status_code == 400
+        assert outsider.patch(f"/api/v1/children/{child_id}/password", json={"csrf": csrf(outsider), "password": "new-password-123"}).status_code == 404
+        assert parent.patch(f"/api/v1/children/{child_id}/password", json={"csrf": csrf(parent), "password": "new-password-123"}).status_code == 200
+        assert child.get("/api/v1/dashboard").status_code == 401
+        login(child, "child_one", "new-password-123")
+
+
+def test_lesson_attempt_assignment_and_feedback():
+    with SessionLocal() as db:
+        lesson = db.scalar(select(LessonModel).where(LessonModel.level == "A1", LessonModel.position == 1))
+        lesson_id = lesson.id
+        exercise_id = lesson.exercises[0].id
+    with TestClient(app) as teacher, TestClient(app) as learner, TestClient(app) as stranger:
+        login(teacher, "teacher@example.com", "teacher-password-123")
+        assert learner.get(f"/api/v1/lessons/{lesson_id}").status_code == 401
+        assert teacher.patch("/api/v1/teacher/signup", json={"csrf": csrf(teacher), "open": True}).status_code == 200
+        edit = teacher.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(teacher), "title": "Hello!", "objective": "Meet", "theory": "Hello", "adult_examples": "Hello, Anna", "child_examples": "Hello, Mia", "homework": "Write a dialogue", "published": True})
+        assert edit.status_code == 200, edit.text
+        response = learner.post("/api/v1/register", json={"csrf": csrf(learner), "email": "learner@example.com", "name": "Learner", "password": "learner-password-123", "role": "adult"})
+        assert response.status_code == 200
+        learner_id = response.json()["user"]["id"]
+        assert stranger.post("/api/v1/register", json={"csrf": csrf(stranger), "email": "other@example.com", "name": "Other", "password": "other-password-123", "role": "adult"}).status_code == 200
+        lesson_data = learner.get(f"/api/v1/lessons/{lesson_id}").json()
+        assert lesson_data["exercises"][0]["answer"] is None
+        wrong = learner.post(f"/api/v1/exercises/{exercise_id}/attempts", json={"csrf": csrf(learner), "response": "How old are you?"})
+        assert wrong.json()["correct"] is False
+        answer = learner.post(f"/api/v1/exercises/{exercise_id}/attempts", json={"csrf": csrf(learner), "response": "What's your name?"})
+        assert answer.json()["correct"] is True
+        assert learner.get("/api/v1/dashboard").json()["progress"][str(lesson_id)]["passed"] == 1
+        assigned = teacher.post("/api/v1/teacher/assignments", json={"csrf": csrf(teacher), "learner_id": learner_id, "lesson_id": lesson_id})
+        assert assigned.status_code == 200
+        assignment_id = learner.get("/api/v1/dashboard").json()["assignments"][0]["id"]
+        assert stranger.post(f"/api/v1/assignments/{assignment_id}/homework", json={"csrf": csrf(stranger), "text": "Wrong user"}).status_code == 404
+        assert learner.post(f"/api/v1/assignments/{assignment_id}/homework", json={"csrf": csrf(learner), "text": "Hello, I'm Anna."}).status_code == 200
+        assert teacher.patch(f"/api/v1/teacher/assignments/{assignment_id}", json={"csrf": csrf(teacher), "feedback": "Good work"}).status_code == 200
+        assert learner.get("/api/v1/dashboard").json()["assignments"][0]["feedback"] == "Good work"
+        assert learner.post("/api/v1/reports", json={"csrf": csrf(learner), "message": "Exercise wording is unclear"}).status_code == 200
+        assert teacher.get("/api/v1/teacher").json()["reports"][0]["message"] == "Exercise wording is unclear"
+
+
+def test_password_recovery_revokes_old_session(monkeypatch):
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_FROM", "English JaTu <noreply@example.com>")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://english.example.com")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+    sent = []
+    monkeypatch.setattr(SmtpResetEmailSender, "send_reset", lambda self, email, token, language: sent.append((email, token, language)))
+    with TestClient(app) as client:
+        login(client, "teacher@example.com", "teacher-password-123")
+        response = client.post("/api/v1/password-reset/request", json={"csrf": csrf(client), "email": "teacher@example.com"})
+        assert response.status_code == 200
+        assert len(sent) == 1
+        response = client.post("/api/v1/password-reset/confirm", json={"csrf": csrf(client), "token": sent[0][1], "password": "teacher-new-password-123"})
+        assert response.status_code == 200, response.text
+        assert client.get("/api/v1/teacher").status_code == 401
+        assert client.post("/api/v1/login", json={"csrf": csrf(client), "identifier": "teacher@example.com", "password": "teacher-password-123"}).status_code == 401
+        login(client, "teacher@example.com", "teacher-new-password-123")

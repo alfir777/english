@@ -1,0 +1,159 @@
+from app.core.entities import User
+from app.core.errors import Forbidden, InvalidInput, NotFound
+from app.core.ports import PasswordHasher
+from app.core.rules import require_role, validate_lesson_fields
+from app.core.serializers import lesson_data, public_user
+from app.core.types import AppConfig
+
+from .ports import TeachingRepository
+from .services import exercise_fields, lesson_fields
+
+
+class TeacherService:
+    def __init__(self, repo: TeachingRepository, config: AppConfig):
+        self.repo = repo
+        self.config = config
+
+    def dashboard(self, teacher: User | None) -> dict:
+        require_role(teacher, "teacher")
+        learners = self.repo.learners()
+        learner_data = [
+            {**public_user(x), "progress": self.repo.progress(x.id)} for x in learners
+        ]
+        completed_lessons = sum(
+            1
+            for x in learner_data
+            for item in x["progress"].values()
+            if item["total"] and item["passed"] >= item["total"]
+        )
+        assignments = self.repo.all_assignments()
+        return {
+            "learners": learner_data,
+            "completed_lessons": completed_lessons,
+            "registrations": self.repo.registration_count(),
+            "lessons": [
+                lesson_data(x, include_answers=True) for x in self.repo.lessons()
+            ],
+            "assignments": [
+                {
+                    "id": x.id,
+                    "learner_name": x.learner_name,
+                    "lesson_title": x.lesson_title,
+                    "submission": x.submission,
+                    "feedback": x.feedback,
+                }
+                for x in assignments
+            ],
+            "reports": [
+                {"id": x.id, "user_name": x.user_name, "message": x.message}
+                for x in self.repo.reports(100)
+            ],
+            "signup_open": self.repo.signup_setting(),
+        }
+
+    def assign(self, teacher: User | None, learner_id: int, lesson_id: int) -> None:
+        teacher = require_role(teacher, "teacher")
+        learner, lesson = self.repo.user(learner_id), self.repo.lesson(lesson_id)
+        if (
+            not learner
+            or learner.role not in {"adult", "child"}
+            or not lesson
+            or not lesson.published
+        ):
+            raise InvalidInput("invalid_assignment")
+        self.repo.create_assignment(learner.id, teacher.id, lesson.id)
+        self.repo.commit()
+
+    def feedback(self, teacher: User | None, assignment_id: int, feedback: str) -> None:
+        teacher = require_role(teacher, "teacher")
+        assignment = self.repo.assignment(assignment_id)
+        if not assignment or assignment.teacher_id != teacher.id:
+            raise NotFound("assignment_not_found")
+        self.repo.set_feedback(assignment.id, feedback.strip()[:5000])
+        self.repo.commit()
+
+    def toggle_signup(self, teacher: User | None, opened: bool) -> dict:
+        require_role(teacher, "teacher")
+        if opened and self.config.production and not self.config.smtp_ready:
+            raise Forbidden(
+                "reset_required_for_signup"
+            )
+        self.repo.set_signup_setting(opened)
+        self.repo.commit()
+        return {"signup_open": opened}
+
+    def create_lesson(self, teacher: User | None, fields: dict[str, object]) -> dict:
+        require_role(teacher, "teacher")
+        if (
+            fields.get("level") not in {"A1", "A2"}
+            or int(fields.get("position", 0)) < 1
+            or not validate_lesson_fields(fields)
+        ):
+            raise InvalidInput("invalid_lesson_fields")
+        if self.repo.lesson_at(str(fields["level"]), int(fields["position"])):
+            raise InvalidInput("lesson_position_taken")
+        cleaned = lesson_fields(fields)
+        lesson = self.repo.create_lesson(
+            {
+                "level": fields["level"],
+                "position": fields["position"],
+                **cleaned,
+                "published": False,
+            }
+        )
+        self.repo.commit()
+        return {"id": lesson.id}
+
+    def edit_lesson(
+        self, teacher: User | None, lesson_id: int, fields: dict[str, object]
+    ) -> None:
+        require_role(teacher, "teacher")
+        if not self.repo.lesson(lesson_id):
+            raise NotFound("lesson_not_found")
+        if not validate_lesson_fields(fields):
+            raise InvalidInput("lesson_fields_required")
+        if fields.get("published") and self.repo.exercise_count(lesson_id) < 2:
+            raise InvalidInput("lesson_exercises_required")
+        self.repo.update_lesson(
+            lesson_id,
+            {**lesson_fields(fields), "published": bool(fields.get("published"))},
+        )
+        self.repo.commit()
+
+    def edit_exercise(
+        self, teacher: User | None, exercise_id: int, fields: dict[str, object]
+    ) -> None:
+        require_role(teacher, "teacher")
+        if not self.repo.exercise(exercise_id):
+            raise NotFound("exercise_not_found")
+        self.repo.update_exercise(exercise_id, exercise_fields(fields))
+        self.repo.commit()
+
+    def add_exercise(
+        self, teacher: User | None, lesson_id: int, fields: dict[str, object]
+    ) -> None:
+        require_role(teacher, "teacher")
+        if not self.repo.lesson(lesson_id):
+            raise NotFound("lesson_not_found")
+        self.repo.create_exercise(lesson_id, exercise_fields(fields))
+        self.repo.commit()
+
+
+def create_teacher(
+    repo: TeachingRepository,
+    hasher: PasswordHasher,
+    email: str,
+    name: str,
+    password: str,
+) -> User:
+    email = email.strip().lower()
+    if repo.user_by_email(email):
+        raise ValueError("User already exists")
+    user = repo.create_user(
+        email=email,
+        name=name,
+        role="teacher",
+        password_hash=hasher.hash(password),
+    )
+    repo.commit()
+    return user
