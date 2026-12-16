@@ -91,6 +91,14 @@ class TeachingRepositoryMixin:
         )
         return values[0] if values else None
 
+    def has_assignment_for_learner(self, learner_id: int, lesson_id: int) -> bool:
+        return self.db.scalar(
+            select(AssignmentModel.id).where(
+                AssignmentModel.learner_id == learner_id,
+                AssignmentModel.lesson_id == lesson_id,
+            ).limit(1)
+        ) is not None
+
     def assignments_for_teacher(self, teacher_id: int) -> list[Assignment]:
         return self._assignments(
             select(AssignmentModel)

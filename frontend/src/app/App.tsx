@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { Session } from '@/entities/session';
 import { AuthForm, PasswordRecoveryForm } from '@/features/auth';
+import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
 import { LearnerDashboardPage } from '@/pages/learner-dashboard';
 import { LessonPage } from '@/pages/lesson';
@@ -38,6 +39,10 @@ export function App() {
 
   const requireUser = (page: ReactNode) =>
     session.user ? page : <Navigate to="/login" replace />;
+  const requireAdmin = (page: ReactNode) =>
+    session.user?.is_superuser && session.user.role === 'teacher'
+      ? page
+      : <Navigate to="/dashboard" replace />;
 
   const dashboard =
     session.user?.role === 'teacher' ? (
@@ -73,19 +78,12 @@ export function App() {
           element={<PasswordRecoveryForm session={session} confirm />}
         />
         <Route path="/dashboard" element={requireUser(dashboard)} />
+        <Route path="/admin" element={requireAdmin(<AdminPage session={session} />)} />
+        <Route path="/admin/lessons/:id" element={requireAdmin(<LessonEditorPage session={session} />)} />
+        <Route path="/admin/lessons/:id/preview" element={requireAdmin(<AdminLessonPreviewPage />)} />
         <Route
           path="/lessons/:id"
           element={requireUser(<LessonPage session={session} />)}
-        />
-        <Route
-          path="/teacher/lessons/:id"
-          element={
-            session.user?.role === 'teacher' && session.user.is_superuser ? (
-              <LessonEditorPage session={session} />
-            ) : (
-              <Navigate to="/dashboard" replace />
-            )
-          }
         />
         <Route
           path="*"

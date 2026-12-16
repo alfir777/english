@@ -9,6 +9,7 @@ def public_user(user: User | None) -> dict | None:
         "name": user.name,
         "role": user.role,
         "is_superuser": user.is_superuser,
+        "is_blocked": user.is_blocked,
         "level": user.level,
         "username": user.username,
     }
@@ -26,6 +27,7 @@ def lesson_data(lesson: Lesson, *, include_answers: bool = False) -> dict:
         "child_examples": lesson.child_examples,
         "homework": lesson.homework,
         "published": lesson.published,
+        "archived": lesson.archived,
         "exercises": [
             {
                 "id": ex.id,

@@ -87,6 +87,9 @@ class TeacherService:
                 "reset_required_for_signup"
             )
         self.repo.set_signup_setting(opened)
+        self.repo.record_admin_action(
+            teacher.id, "registration.changed", "setting", 0, {"open": opened}
+        )
         self.repo.commit()
         return {"signup_open": opened}
 
@@ -111,6 +114,10 @@ class TeacherService:
                 "published": False,
             }
         )
+        self.repo.record_admin_action(
+            teacher.id, "lesson.created", "lesson", lesson.id,
+            {"level": lesson.level, "position": lesson.position},
+        )
         self.repo.commit()
         return {"id": lesson.id}
 
@@ -120,8 +127,11 @@ class TeacherService:
         teacher = require_role(teacher, "teacher")
         if not teacher.is_superuser:
             raise Forbidden("access_denied")
-        if not self.repo.lesson(lesson_id):
+        lesson = self.repo.lesson(lesson_id)
+        if not lesson:
             raise NotFound("lesson_not_found")
+        if lesson.archived or self.repo.lesson_has_activity(lesson_id):
+            raise Forbidden("lesson_in_use")
         if not validate_lesson_fields(fields):
             raise InvalidInput("lesson_fields_required")
         if fields.get("published") and self.repo.exercise_count(lesson_id) < 2:
@@ -129,6 +139,10 @@ class TeacherService:
         self.repo.update_lesson(
             lesson_id,
             {**lesson_fields(fields), "published": bool(fields.get("published"))},
+        )
+        self.repo.record_admin_action(
+            teacher.id, "lesson.updated", "lesson", lesson_id,
+            {"published": bool(fields.get("published"))},
         )
         self.repo.commit()
 
@@ -138,9 +152,17 @@ class TeacherService:
         teacher = require_role(teacher, "teacher")
         if not teacher.is_superuser:
             raise Forbidden("access_denied")
-        if not self.repo.exercise(exercise_id):
+        exercise = self.repo.exercise(exercise_id)
+        if not exercise:
             raise NotFound("exercise_not_found")
+        if self.repo.lesson(exercise.lesson_id).archived:
+            raise Forbidden("archived_lesson")
+        if self.repo.lesson_has_activity(exercise.lesson_id):
+            raise Forbidden("lesson_in_use")
         self.repo.update_exercise(exercise_id, exercise_fields(fields))
+        self.repo.record_admin_action(
+            teacher.id, "exercise.updated", "exercise", exercise_id
+        )
         self.repo.commit()
 
     def add_exercise(
@@ -149,9 +171,15 @@ class TeacherService:
         teacher = require_role(teacher, "teacher")
         if not teacher.is_superuser:
             raise Forbidden("access_denied")
-        if not self.repo.lesson(lesson_id):
+        lesson = self.repo.lesson(lesson_id)
+        if not lesson:
             raise NotFound("lesson_not_found")
+        if lesson.archived or self.repo.lesson_has_activity(lesson_id):
+            raise Forbidden("lesson_in_use")
         self.repo.create_exercise(lesson_id, exercise_fields(fields))
+        self.repo.record_admin_action(
+            teacher.id, "exercise.created", "lesson", lesson_id
+        )
         self.repo.commit()
 
 

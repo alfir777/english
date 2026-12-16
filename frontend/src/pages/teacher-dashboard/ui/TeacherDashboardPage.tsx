@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronRight,
   GraduationCap,
-  Plus,
   Send,
   Users,
 } from 'lucide-react';
@@ -18,6 +17,7 @@ import type { Session } from '@/entities/session';
 import type { Progress } from '@/entities/lesson';
 import type { TeacherData } from '@/entities/teacher';
 import { useTeacherAction } from '@/features/teacher-management';
+import { LessonCreateForm } from '@/features/lesson-edit';
 
 function countProgress(progress: Progress) {
   return Object.values(progress).reduce((n, x) => n + x.passed, 0);
@@ -105,7 +105,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
               type="button"
               className={data.signup_open ? secondary : btn}
               onClick={() =>
-                run('/teacher/signup', { open: !data.signup_open }, 'PATCH')
+                run('/admin/registration', { open: !data.signup_open }, 'PATCH')
               }
             >
               {data.signup_open
@@ -168,7 +168,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
             {data.lessons.map((l) => (
               session.user?.is_superuser ? <Link
                 key={l.id}
-                to={`/teacher/lessons/${l.id}`}
+                to={`/admin/lessons/${l.id}`}
                 className={`${card} group transition hover:border-emerald-300`}
               >
                 <div className="flex justify-between">
@@ -194,83 +194,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
               </div>
             ))}
           </div>
-          {session.user?.is_superuser && <details className={`${card} mt-8`}>
-            <summary className="cursor-pointer font-bold text-emerald-950 dark:text-emerald-100">
-              {t('Добавить новый урок')}
-            </summary>
-            <form
-              className="mt-5 grid gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                run('/teacher/lessons', {
-                  level: f.get('level'),
-                  position: Number(f.get('position')),
-                  title: f.get('title'),
-                  objective: f.get('objective'),
-                  theory: f.get('theory'),
-                  adult_examples: f.get('adult_examples'),
-                  child_examples: f.get('child_examples'),
-                  homework: f.get('homework'),
-                  published: false,
-                });
-              }}
-            >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Label title={t('Уровень')}>
-                  <select className={field} name="level">
-                    <option>A1</option>
-                    <option>A2</option>
-                  </select>
-                </Label>
-                <Label title={t('Номер урока')}>
-                  <input
-                    className={field}
-                    name="position"
-                    type="number"
-                    min="1"
-                    required
-                  />
-                </Label>
-              </div>
-              <Label title={t('Название')}>
-                <input className={field} name="title" required />
-              </Label>
-              <Label title={t('Цель')}>
-                <textarea
-                  className={field}
-                  name="objective"
-                  rows={2}
-                  required
-                />
-              </Label>
-              <Label title={t('Теория')}>
-                <textarea className={field} name="theory" rows={4} required />
-              </Label>
-              <Label title={t('Примеры для взрослых')}>
-                <textarea
-                  className={field}
-                  name="adult_examples"
-                  rows={2}
-                  required
-                />
-              </Label>
-              <Label title={t('Примеры для детей')}>
-                <textarea
-                  className={field}
-                  name="child_examples"
-                  rows={2}
-                  required
-                />
-              </Label>
-              <Label title={t('Домашнее задание')}>
-                <textarea className={field} name="homework" rows={2} />
-              </Label>
-              <button type="submit" className={btn}>
-                <Plus size={16} /> {t('Создать черновик')}
-              </button>
-            </form>
-          </details>}
+          {session.user?.is_superuser && <LessonCreateForm onCreate={lesson => { run('/admin/lessons', lesson) }}/>}
         </>
       )}
       {tab === 'students' && (
