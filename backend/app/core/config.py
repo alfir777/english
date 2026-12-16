@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     )
     database_url: str = Field("sqlite:///./english.db", validation_alias="DATABASE_URL")
     session_secret: str | None = Field(None, validation_alias="SESSION_SECRET")
+    sentry_dsn: str | None = Field(None, validation_alias="SENTRY_DSN")
+    sentry_traces_sample_rate: float | None = Field(
+        None, ge=0, le=1, validation_alias="SENTRY_TRACES_SAMPLE_RATE"
+    )
     public_base_url: str | None = Field(None, validation_alias="PUBLIC_BASE_URL")
     smtp_host: str | None = Field(None, validation_alias="SMTP_HOST")
     smtp_port: int = Field(587, ge=1, le=65535, validation_alias="SMTP_PORT")
@@ -28,6 +32,12 @@ class Settings(BaseSettings):
     @property
     def production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def traces_sample_rate(self) -> float:
+        if self.sentry_traces_sample_rate is not None:
+            return self.sentry_traces_sample_rate
+        return 0.01 if self.production else 1.0
 
     @property
     def smtp_ready(self) -> bool:

@@ -1,13 +1,16 @@
 """ASGI composition root for the versioned API and built frontend."""
 
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import sentry_sdk
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sentry_sdk.integrations.logging import LoggingIntegration
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth import api as auth_api
@@ -31,6 +34,22 @@ from app.teaching import api as teaching_api
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
 settings = get_settings()
+if settings.sentry_dsn:
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.app_env,
+        auto_session_tracking=False,
+        data_collection={"user_info": False, "http_bodies": []},
+        integrations=[
+            LoggingIntegration(
+                level=logging.WARNING if settings.production else logging.INFO,
+                event_level=None,
+                breadcrumb_level=logging.INFO,
+            )
+        ],
+        max_request_body_size="never",
+        traces_sample_rate=settings.traces_sample_rate,
+    )
 
 
 @asynccontextmanager
@@ -72,6 +91,11 @@ def application_error_handler(request: Request, error: ApplicationError):
 @app.exception_handler(RequestValidationError)
 def validation_error_handler(request: Request, _: RequestValidationError):
     return localized_error(request, "invalid_form", 422)
+
+
+@app.exception_handler(Exception)
+async def internal_error_handler(request: Request, _: Exception):
+    return localized_error(request, "internal_error", 500)
 
 
 v1 = APIRouter(prefix="/api/v1")
