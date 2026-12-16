@@ -14,6 +14,7 @@ from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.learning.models import LessonModel  # noqa: E402
 from app.main import app  # noqa: E402
 from app.security import hash_password  # noqa: E402
+from app.teaching.models import TutorStudentLinkModel  # noqa: E402
 
 
 def csrf(client: TestClient) -> str:
@@ -30,7 +31,7 @@ def setup_function():
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
         seed_lessons(db)
-        db.add(UserModel(email="teacher@example.com", name="Teacher", role="teacher", password_hash=hash_password("teacher-password-123")))
+        db.add(UserModel(email="teacher@example.com", name="Teacher", role="teacher", is_superuser=True, password_hash=hash_password("teacher-password-123")))
         db.commit()
 
 
@@ -75,6 +76,10 @@ def test_lesson_attempt_assignment_and_feedback():
         response = learner.post("/api/v1/register", json={"csrf": csrf(learner), "email": "learner@example.com", "name": "Learner", "password": "learner-password-123", "role": "adult"})
         assert response.status_code == 200
         learner_id = response.json()["user"]["id"]
+        with SessionLocal() as db:
+            teacher_id = db.scalar(select(UserModel.id).where(UserModel.email == "teacher@example.com"))
+            db.add(TutorStudentLinkModel(tutor_id=teacher_id, student_id=learner_id, approved_by_user_id=learner_id, status="active"))
+            db.commit()
         assert stranger.post("/api/v1/register", json={"csrf": csrf(stranger), "email": "other@example.com", "name": "Other", "password": "other-password-123", "role": "adult"}).status_code == 200
         lesson_data = learner.get(f"/api/v1/lessons/{lesson_id}").json()
         assert lesson_data["exercises"][0]["answer"] is None
@@ -112,3 +117,66 @@ def test_password_recovery_revokes_old_session(monkeypatch):
         assert client.get("/api/v1/teacher").status_code == 401
         assert client.post("/api/v1/login", json={"csrf": csrf(client), "identifier": "teacher@example.com", "password": "teacher-password-123"}).status_code == 401
         login(client, "teacher@example.com", "teacher-new-password-123")
+
+
+def test_tutor_isolation_and_revocation():
+    with SessionLocal() as db:
+        tutor = UserModel(
+            email="tutor@example.com", name="Tutor", role="teacher",
+            password_hash=hash_password("tutor-password-123"),
+        )
+        own = UserModel(
+            email="own@example.com", name="Own", role="adult",
+            password_hash=hash_password("own-password-123"),
+        )
+        other = UserModel(
+            email="other@example.com", name="Other", role="adult",
+            password_hash=hash_password("other-password-123"),
+        )
+        db.add_all([tutor, own, other])
+        db.flush()
+        link = TutorStudentLinkModel(
+            tutor_id=tutor.id, student_id=own.id,
+            approved_by_user_id=own.id, status="active",
+        )
+        db.add(link)
+        lesson = db.scalar(select(LessonModel).where(LessonModel.level == "A1", LessonModel.position == 1))
+        lesson.published = True
+        db.commit()
+        tutor_id, own_id, other_id, link_id, lesson_id = tutor.id, own.id, other.id, link.id, lesson.id
+
+    with TestClient(app) as tutor_client, TestClient(app) as admin_client, TestClient(app) as own_client, TestClient(app) as other_client:
+        login(tutor_client, "tutor@example.com", "tutor-password-123")
+        login(admin_client, "teacher@example.com", "teacher-password-123")
+        login(own_client, "own@example.com", "own-password-123")
+        login(other_client, "other@example.com", "other-password-123")
+
+        own_client.post("/api/v1/reports", json={"csrf": csrf(own_client), "message": "Own learner report", "recipient_tutor_id": tutor_id})
+        other_client.post("/api/v1/reports", json={"csrf": csrf(other_client), "message": "Other learner report"})
+        assert other_client.post("/api/v1/reports", json={"csrf": csrf(other_client), "message": "Private report", "recipient_tutor_id": tutor_id}).status_code == 404
+        dashboard = tutor_client.get("/api/v1/teacher").json()
+        assert [item["id"] for item in dashboard["learners"]] == [own_id]
+        assert [item["message"] for item in dashboard["reports"]] == ["Own learner report"]
+        assert dashboard["registrations"] is None
+        assert dashboard["signup_open"] is None
+
+        assert tutor_client.patch("/api/v1/teacher/signup", json={"csrf": csrf(tutor_client), "open": True}).status_code == 403
+        lesson_fields = {"title": "Changed", "objective": "Changed", "theory": "Changed", "adult_examples": "Changed", "child_examples": "Changed", "published": True}
+        assert tutor_client.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(tutor_client), **lesson_fields}).status_code == 403
+        assert admin_client.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(admin_client), **lesson_fields}).status_code == 200
+        assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": other_id, "lesson_id": lesson_id}).status_code == 404
+        assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": own_id, "lesson_id": lesson_id}).status_code == 200
+        assignment_id = own_client.get("/api/v1/dashboard").json()["assignments"][0]["id"]
+        assert admin_client.patch(f"/api/v1/teacher/assignments/{assignment_id}", json={"csrf": csrf(admin_client), "feedback": "No"}).status_code == 404
+        assert tutor_client.patch(f"/api/v1/teacher/assignments/{assignment_id}", json={"csrf": csrf(tutor_client), "feedback": "Good"}).status_code == 200
+
+        with SessionLocal() as db:
+            db.get(TutorStudentLinkModel, link_id).status = "revoked"
+            db.commit()
+        dashboard = tutor_client.get("/api/v1/teacher").json()
+        assert dashboard["learners"] == []
+        assert dashboard["assignments"] == []
+        assert dashboard["reports"] == []
+        assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": own_id, "lesson_id": lesson_id}).status_code == 404
+        assert tutor_client.patch(f"/api/v1/teacher/assignments/{assignment_id}", json={"csrf": csrf(tutor_client), "feedback": "Again"}).status_code == 404
+        assert own_client.get("/api/v1/dashboard").json()["assignments"][0]["feedback"] == "Good"

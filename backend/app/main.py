@@ -42,7 +42,7 @@ if settings.sentry_dsn:
         data_collection={"user_info": False, "http_bodies": []},
         integrations=[
             LoggingIntegration(
-                level=logging.WARNING if settings.production else logging.INFO,
+                level=logging.INFO,
                 event_level=None,
                 breadcrumb_level=logging.INFO,
             )

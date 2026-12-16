@@ -31,7 +31,7 @@
 uv sync --extra test
 uv run alembic upgrade head
 PYTHONPATH=backend uv run python -m app.cli seed
-TEACHER_PASSWORD='choose-a-long-private-password' PYTHONPATH=backend uv run python -m app.cli create-teacher teacher@example.com 'Преподаватель'
+TEACHER_PASSWORD='choose-a-long-private-password' PYTHONPATH=backend uv run python -m app.cli create-admin admin@example.com 'Администратор'
 PYTHONPATH=backend uv run uvicorn app.main:app --reload
 ```
 
@@ -43,9 +43,9 @@ npm install
 npm run dev
 ```
 
-Откройте `http://localhost:5173`. Vite направляет `/api/v1` в FastAPI на порту 8000. Для рабочей сборки выполните `cd frontend && npm run build`; FastAPI отдаст файлы из `frontend/dist` после перезапуска. `PYTHONPATH=backend uv run python -m app.cli seed` можно выполнять повторно: уже созданные уроки не дублируются и правки преподавателя сохраняются.
+Откройте `http://localhost:5173`. Vite направляет `/api/v1` в FastAPI на порту 8000. Для рабочей сборки выполните `cd frontend && npm run build`; FastAPI отдаст файлы из `frontend/dist` после перезапуска. `PYTHONPATH=backend uv run python -m app.cli seed` можно выполнять повторно: уже созданные уроки не дублируются и правки администратора сохраняются.
 
-Регистрация изначально закрыта. Преподаватель открывает её в кабинете после проверки условий запуска. Уроки из стартового набора тоже закрыты до проверки и публикации преподавателем.
+Регистрация изначально закрыта. Администратор открывает её в кабинете после проверки условий запуска. Уроки из стартового набора тоже закрыты до проверки и публикации администратором. Команда `create-teacher` создаёт обычного репетитора: он видит только учеников с активной подтверждённой связью и не может управлять регистрацией или системными уроками. Приглашения и подтверждение связи будут добавлены отдельной задачей; до этого новые связи через интерфейс не создаются.
 
 Для восстановления пароля взрослого, родителя или преподавателя настройте `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, при необходимости `SMTP_USER` и `SMTP_PASSWORD`, а также `PUBLIC_BASE_URL` для ссылок из писем. Пароль детского профиля меняет родитель в своём кабинете.
 
@@ -64,7 +64,7 @@ npm run dev
 ```sh
 docker compose run --rm web alembic upgrade head
 docker compose run --rm web python -m app.cli seed
-docker compose run --rm -e TEACHER_PASSWORD='choose-a-long-private-password' web python -m app.cli create-teacher teacher@example.com 'Преподаватель'
+docker compose run --rm -e TEACHER_PASSWORD='choose-a-long-private-password' web python -m app.cli create-admin admin@example.com 'Администратор'
 docker compose up -d
 ```
 

@@ -12,9 +12,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed")
-    teacher = sub.add_parser("create-teacher")
-    teacher.add_argument("email")
-    teacher.add_argument("name")
+    for command in ("create-teacher", "create-admin"):
+        account = sub.add_parser(command)
+        account.add_argument("email")
+        account.add_argument("name")
     args = parser.parse_args()
     with SessionLocal() as db:
         if args.command == "seed":
@@ -31,10 +32,11 @@ def main() -> None:
                 args.email,
                 args.name,
                 password,
+                is_superuser=args.command == "create-admin",
             )
         except ValueError as error:
             parser.error(str(error))
-        print("Teacher created")
+        print("Administrator created" if args.command == "create-admin" else "Teacher created")
 
 
 if __name__ == "__main__":

@@ -69,7 +69,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
           <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {[
               [BookOpen, t('Опубликовано уроков'), published.length],
-              [Users, t('Регистраций'), data.registrations],
+              ...(session.user?.is_superuser ? [[Users, t('Регистраций'), data.registrations]] as const : []),
               [GraduationCap, t('Учеников'), data.learners.length],
               [CheckCircle2, t('Завершено уроков'), data.completed_lessons],
               [Send, t('Назначено заданий'), data.assignments.length],
@@ -90,7 +90,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
               );
             })}
           </div>
-          <section
+          {session.user?.is_superuser && <section
             className={`${card} mt-6 flex flex-wrap items-center justify-between gap-4`}
           >
             <div>
@@ -112,7 +112,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 ? t('Закрыть регистрацию')
                 : t('Открыть регистрацию')}
             </button>
-          </section>
+          </section>}
           <section className={`${card} mt-6`}>
             <h2 className="text-xl font-bold text-emerald-950 dark:text-emerald-100">
               {t('Назначить урок')}
@@ -159,14 +159,14 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
       )}
       {tab === 'lessons' && (
         <>
-          <p className="mb-6 text-sm text-stone-600 dark:text-slate-300">
+          {session.user?.is_superuser && <p className="mb-6 text-sm text-stone-600 dark:text-slate-300">
             {t(
               'Черновики видны только вам. Проверьте текст и задания, затем опубликуйте урок.',
             )}
-          </p>
+          </p>}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {data.lessons.map((l) => (
-              <Link
+              session.user?.is_superuser ? <Link
                 key={l.id}
                 to={`/teacher/lessons/${l.id}`}
                 className={`${card} group transition hover:border-emerald-300`}
@@ -188,10 +188,13 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                     {l.published ? t('Опубликован') : t('Черновик')}
                   </Pill>
                 </div>
-              </Link>
+              </Link> : <div key={l.id} className={card}>
+                <Pill>{l.level} · {l.position}</Pill>
+                <h3 className="mt-5 font-bold text-emerald-950 dark:text-emerald-100">{l.title}</h3>
+              </div>
             ))}
           </div>
-          <details className={`${card} mt-8`}>
+          {session.user?.is_superuser && <details className={`${card} mt-8`}>
             <summary className="cursor-pointer font-bold text-emerald-950 dark:text-emerald-100">
               {t('Добавить новый урок')}
             </summary>
@@ -267,7 +270,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 <Plus size={16} /> {t('Создать черновик')}
               </button>
             </form>
-          </details>
+          </details>}
         </>
       )}
       {tab === 'students' && (

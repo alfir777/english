@@ -33,7 +33,7 @@ class LearningService:
     def lesson(self, viewer: User | None, lesson_id: int) -> dict:
         viewer = require_role(viewer, "adult", "child", "teacher")
         lesson = self.repo.lesson(lesson_id)
-        if not lesson or (not lesson.published and viewer.role != "teacher"):
+        if not lesson or (not lesson.published and not viewer.is_superuser):
             raise NotFound("lesson_not_found")
         latest = {}
         if viewer.role != "teacher":

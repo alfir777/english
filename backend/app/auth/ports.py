@@ -20,6 +20,7 @@ class AuthRepository(Protocol):
         role: str,
         password_hash: str,
         parent_id: int | None = None,
+        is_superuser: bool = False,
     ) -> User: ...
 
     def change_password(self, user_id: int, password_hash: str) -> None: ...

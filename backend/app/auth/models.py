@@ -21,6 +21,7 @@ class UserModel(Base):
     password_hash: Mapped[str] = mapped_column(String(256))
     name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(20))
+    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     level: Mapped[str] = mapped_column(String(2), default="A1")
     auth_version: Mapped[int] = mapped_column(Integer, default=0)

@@ -15,8 +15,8 @@ class TeacherService:
         self.config = config
 
     def dashboard(self, teacher: User | None) -> dict:
-        require_role(teacher, "teacher")
-        learners = self.repo.learners()
+        teacher = require_role(teacher, "teacher")
+        learners = self.repo.learners_for_teacher(teacher.id)
         learner_data = [
             {**public_user(x), "progress": self.repo.progress(x.id)} for x in learners
         ]
@@ -26,13 +26,14 @@ class TeacherService:
             for item in x["progress"].values()
             if item["total"] and item["passed"] >= item["total"]
         )
-        assignments = self.repo.all_assignments()
+        assignments = self.repo.assignments_for_teacher(teacher.id)
         return {
             "learners": learner_data,
             "completed_lessons": completed_lessons,
-            "registrations": self.repo.registration_count(),
+            "registrations": self.repo.registration_count() if teacher.is_superuser else None,
             "lessons": [
-                lesson_data(x, include_answers=True) for x in self.repo.lessons()
+                lesson_data(x, include_answers=True)
+                for x in self.repo.lessons(published_only=not teacher.is_superuser)
             ],
             "assignments": [
                 {
@@ -46,9 +47,13 @@ class TeacherService:
             ],
             "reports": [
                 {"id": x.id, "user_name": x.user_name, "message": x.message}
-                for x in self.repo.reports(100)
+                for x in (
+                    self.repo.reports_for_admin(100)
+                    if teacher.is_superuser
+                    else self.repo.reports_for_teacher(teacher.id, 100)
+                )
             ],
-            "signup_open": self.repo.signup_setting(),
+            "signup_open": self.repo.signup_setting() if teacher.is_superuser else None,
         }
 
     def assign(self, teacher: User | None, learner_id: int, lesson_id: int) -> None:
@@ -57,23 +62,26 @@ class TeacherService:
         if (
             not learner
             or learner.role not in {"adult", "child"}
-            or not lesson
-            or not lesson.published
+            or not self.repo.active_link(teacher.id, learner.id)
         ):
+            raise NotFound("assignment_not_found")
+        if not lesson or not lesson.published:
             raise InvalidInput("invalid_assignment")
         self.repo.create_assignment(learner.id, teacher.id, lesson.id)
         self.repo.commit()
 
     def feedback(self, teacher: User | None, assignment_id: int, feedback: str) -> None:
         teacher = require_role(teacher, "teacher")
-        assignment = self.repo.assignment(assignment_id)
-        if not assignment or assignment.teacher_id != teacher.id:
+        assignment = self.repo.assignment_for_teacher(teacher.id, assignment_id)
+        if not assignment:
             raise NotFound("assignment_not_found")
         self.repo.set_feedback(assignment.id, feedback.strip()[:5000])
         self.repo.commit()
 
     def toggle_signup(self, teacher: User | None, opened: bool) -> dict:
-        require_role(teacher, "teacher")
+        teacher = require_role(teacher, "teacher")
+        if not teacher.is_superuser:
+            raise Forbidden("access_denied")
         if opened and self.config.production and not self.config.smtp_ready:
             raise Forbidden(
                 "reset_required_for_signup"
@@ -83,7 +91,9 @@ class TeacherService:
         return {"signup_open": opened}
 
     def create_lesson(self, teacher: User | None, fields: dict[str, object]) -> dict:
-        require_role(teacher, "teacher")
+        teacher = require_role(teacher, "teacher")
+        if not teacher.is_superuser:
+            raise Forbidden("access_denied")
         if (
             fields.get("level") not in {"A1", "A2"}
             or int(fields.get("position", 0)) < 1
@@ -107,7 +117,9 @@ class TeacherService:
     def edit_lesson(
         self, teacher: User | None, lesson_id: int, fields: dict[str, object]
     ) -> None:
-        require_role(teacher, "teacher")
+        teacher = require_role(teacher, "teacher")
+        if not teacher.is_superuser:
+            raise Forbidden("access_denied")
         if not self.repo.lesson(lesson_id):
             raise NotFound("lesson_not_found")
         if not validate_lesson_fields(fields):
@@ -123,7 +135,9 @@ class TeacherService:
     def edit_exercise(
         self, teacher: User | None, exercise_id: int, fields: dict[str, object]
     ) -> None:
-        require_role(teacher, "teacher")
+        teacher = require_role(teacher, "teacher")
+        if not teacher.is_superuser:
+            raise Forbidden("access_denied")
         if not self.repo.exercise(exercise_id):
             raise NotFound("exercise_not_found")
         self.repo.update_exercise(exercise_id, exercise_fields(fields))
@@ -132,7 +146,9 @@ class TeacherService:
     def add_exercise(
         self, teacher: User | None, lesson_id: int, fields: dict[str, object]
     ) -> None:
-        require_role(teacher, "teacher")
+        teacher = require_role(teacher, "teacher")
+        if not teacher.is_superuser:
+            raise Forbidden("access_denied")
         if not self.repo.lesson(lesson_id):
             raise NotFound("lesson_not_found")
         self.repo.create_exercise(lesson_id, exercise_fields(fields))
@@ -145,6 +161,8 @@ def create_teacher(
     email: str,
     name: str,
     password: str,
+    *,
+    is_superuser: bool = False,
 ) -> User:
     email = email.strip().lower()
     if repo.user_by_email(email):
@@ -154,6 +172,7 @@ def create_teacher(
         name=name,
         role="teacher",
         password_hash=hasher.hash(password),
+        is_superuser=is_superuser,
     )
     repo.commit()
     return user

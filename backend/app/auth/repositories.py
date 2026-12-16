@@ -16,6 +16,7 @@ def user_value(item: UserModel | None) -> User | None:
         password_hash=item.password_hash,
         name=item.name,
         role=item.role,
+        is_superuser=item.is_superuser,
         parent_id=item.parent_id,
         level=item.level,
         auth_version=item.auth_version,
@@ -53,6 +54,7 @@ class AuthRepositoryMixin:
         role: str,
         password_hash: str,
         parent_id: int | None = None,
+        is_superuser: bool = False,
     ) -> User:
         item = UserModel(
             email=email,
@@ -61,6 +63,7 @@ class AuthRepositoryMixin:
             role=role,
             password_hash=password_hash,
             parent_id=parent_id,
+            is_superuser=is_superuser,
         )
         self.db.add(item)
         self.db.flush()
