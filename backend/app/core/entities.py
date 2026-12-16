@@ -12,6 +12,7 @@ class User:
     password_hash: str
     name: str
     role: str
+    is_superuser: bool
     parent_id: int | None
     level: str
     auth_version: int

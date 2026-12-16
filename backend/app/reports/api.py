@@ -18,5 +18,5 @@ def report_issue(
     user: User | None = Depends(current_user),
 ):
     check_csrf(request, body.csrf)
-    reports.report_issue(user, body.message)
+    reports.report_issue(user, body.message, body.recipient_tutor_id)
     return localized_response(request, "report_received")

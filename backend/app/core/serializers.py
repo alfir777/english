@@ -8,6 +8,7 @@ def public_user(user: User | None) -> dict | None:
         "id": user.id,
         "name": user.name,
         "role": user.role,
+        "is_superuser": user.is_superuser,
         "level": user.level,
         "username": user.username,
     }

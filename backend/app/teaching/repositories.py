@@ -5,19 +5,33 @@ from app.auth.models import UserModel
 from app.auth.repositories import user_value
 from app.core.entities import Assignment, User
 from app.learning.models import HomeworkSubmission
-from app.teaching.models import AssignmentModel
+from app.teaching.models import AssignmentModel, TutorStudentLinkModel
 
 
 class TeachingRepositoryMixin:
-    def learners(self) -> list[User]:
+    def learners_for_teacher(self, teacher_id: int) -> list[User]:
         return [
             user_value(x)
             for x in self.db.scalars(
                 select(UserModel)
-                .where(UserModel.role.in_(["adult", "child"]))
+                .join(TutorStudentLinkModel, TutorStudentLinkModel.student_id == UserModel.id)
+                .where(
+                    TutorStudentLinkModel.tutor_id == teacher_id,
+                    TutorStudentLinkModel.status == "active",
+                    UserModel.role.in_(["adult", "child"]),
+                )
                 .order_by(UserModel.name)
             ).all()
         ]
+
+    def active_link(self, teacher_id: int, learner_id: int) -> bool:
+        return self.db.scalar(
+            select(TutorStudentLinkModel.id).where(
+                TutorStudentLinkModel.tutor_id == teacher_id,
+                TutorStudentLinkModel.student_id == learner_id,
+                TutorStudentLinkModel.status == "active",
+            )
+        ) is not None
 
     def registration_count(self) -> int:
         return (
@@ -71,14 +85,42 @@ class TeachingRepositoryMixin:
             .order_by(AssignmentModel.created_at.desc())
         )
 
-    def all_assignments(self) -> list[Assignment]:
-        return self._assignments(
-            select(AssignmentModel).order_by(AssignmentModel.created_at.desc())
-        )
-
     def assignment(self, assignment_id: int) -> Assignment | None:
         values = self._assignments(
             select(AssignmentModel).where(AssignmentModel.id == assignment_id)
+        )
+        return values[0] if values else None
+
+    def assignments_for_teacher(self, teacher_id: int) -> list[Assignment]:
+        return self._assignments(
+            select(AssignmentModel)
+            .join(
+                TutorStudentLinkModel,
+                TutorStudentLinkModel.student_id == AssignmentModel.learner_id,
+            )
+            .where(
+                AssignmentModel.teacher_id == teacher_id,
+                TutorStudentLinkModel.tutor_id == teacher_id,
+                TutorStudentLinkModel.status == "active",
+            )
+            .order_by(AssignmentModel.created_at.desc())
+        )
+
+    def assignment_for_teacher(
+        self, teacher_id: int, assignment_id: int
+    ) -> Assignment | None:
+        values = self._assignments(
+            select(AssignmentModel)
+            .join(
+                TutorStudentLinkModel,
+                TutorStudentLinkModel.student_id == AssignmentModel.learner_id,
+            )
+            .where(
+                AssignmentModel.id == assignment_id,
+                AssignmentModel.teacher_id == teacher_id,
+                TutorStudentLinkModel.tutor_id == teacher_id,
+                TutorStudentLinkModel.status == "active",
+            )
         )
         return values[0] if values else None
 

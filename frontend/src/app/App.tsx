@@ -80,7 +80,7 @@ export function App() {
         <Route
           path="/teacher/lessons/:id"
           element={
-            session.user?.role === 'teacher' ? (
+            session.user?.role === 'teacher' && session.user.is_superuser ? (
               <LessonEditorPage session={session} />
             ) : (
               <Navigate to="/dashboard" replace />

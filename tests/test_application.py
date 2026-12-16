@@ -12,6 +12,7 @@ from app.core.types import AppConfig
 from app.families.use_cases import FamilyService
 from app.learning.use_cases import LearningService, seed_lessons
 from app.repositories import SqlAlchemyRepository
+from app.teaching.models import TutorStudentLinkModel
 from app.teaching.use_cases import TeacherService, create_teacher
 
 
@@ -29,10 +30,12 @@ def test_learning_use_cases_and_family_isolation():
         family = FamilyService(repo, hasher)
         learning = LearningService(repo)
         teaching = TeacherService(repo, config)
-        teacher = create_teacher(repo, hasher, "teacher@example.com", "Teacher", "teacher-password-123")
+        teacher = create_teacher(repo, hasher, "teacher@example.com", "Teacher", "teacher-password-123", is_superuser=True)
         teaching.toggle_signup(teacher, True)
         parent = identity.register("parent@example.com", "Parent", "parent-password-123", "parent")
         child = family.create_child(parent, name="Child", username="child_one", password="child-password-123", parent_confirmed=True)
+        db.add(TutorStudentLinkModel(tutor_id=teacher.id, student_id=child.id, approved_by_user_id=parent.id, status="active"))
+        db.commit()
         other = identity.register("other@example.com", "Other", "other-password-123", "parent")
         assert family.children(other)["children"] == []
         try:
