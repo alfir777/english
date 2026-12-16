@@ -13,6 +13,7 @@ class User:
     name: str
     role: str
     is_superuser: bool
+    is_blocked: bool
     parent_id: int | None
     level: str
     auth_version: int
@@ -44,6 +45,7 @@ class Lesson:
     homework: str
     published: bool
     exercises: tuple[Exercise, ...]
+    archived: bool = False
 
 
 @dataclass(frozen=True)

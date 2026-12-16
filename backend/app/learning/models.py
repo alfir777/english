@@ -33,6 +33,7 @@ class LessonModel(Base):
     child_examples: Mapped[str] = mapped_column(Text)
     homework: Mapped[str] = mapped_column(Text, default="")
     published: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     exercises: Mapped[list["ExerciseModel"]] = relationship(
         back_populates="lesson",
         cascade="all, delete-orphan",

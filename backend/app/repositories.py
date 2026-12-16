@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.admin.repositories import AdminRepositoryMixin
 from app.auth.repositories import AuthRepositoryMixin
 from app.families.repositories import FamilyRepositoryMixin
 from app.learning.repositories import LearningRepositoryMixin
@@ -9,6 +10,7 @@ from app.teaching.repositories import TeachingRepositoryMixin
 
 
 class SqlAlchemyRepository(
+    AdminRepositoryMixin,
     AuthRepositoryMixin,
     FamilyRepositoryMixin,
     LearningRepositoryMixin,

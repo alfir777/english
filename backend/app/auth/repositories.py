@@ -17,6 +17,7 @@ def user_value(item: UserModel | None) -> User | None:
         name=item.name,
         role=item.role,
         is_superuser=item.is_superuser,
+        is_blocked=item.is_blocked,
         parent_id=item.parent_id,
         level=item.level,
         auth_version=item.auth_version,

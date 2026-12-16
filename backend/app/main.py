@@ -2,7 +2,6 @@
 
 import logging
 import secrets
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
@@ -13,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.logging import LoggingIntegration
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.admin import api as admin_api
 from app.auth import api as auth_api
 from app.core.config import get_settings
-from app.core.database import Base, engine
 from app.core.errors import (
     ApplicationError,
     Forbidden,
@@ -52,16 +51,8 @@ if settings.sentry_dsn:
     )
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    if not settings.production:
-        Base.metadata.create_all(engine)
-    yield
-
-
 app = FastAPI(
     title="English JaTu API",
-    lifespan=lifespan,
     docs_url=None if settings.production else "/docs",
 )
 app.add_middleware(
@@ -100,6 +91,7 @@ async def internal_error_handler(request: Request, _: Exception):
 
 v1 = APIRouter(prefix="/api/v1")
 v1.include_router(auth_api.router)
+v1.include_router(admin_api.router)
 v1.include_router(families_api.router)
 v1.include_router(learning_api.router)
 v1.include_router(teaching_api.router)

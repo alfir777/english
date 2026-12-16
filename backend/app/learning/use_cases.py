@@ -33,7 +33,14 @@ class LearningService:
     def lesson(self, viewer: User | None, lesson_id: int) -> dict:
         viewer = require_role(viewer, "adult", "child", "teacher")
         lesson = self.repo.lesson(lesson_id)
-        if not lesson or (not lesson.published and not viewer.is_superuser):
+        if not lesson or (
+            not lesson.published
+            and not viewer.is_superuser
+            and (
+                viewer.role == "teacher"
+                or not self.repo.has_assignment_for_learner(viewer.id, lesson_id)
+            )
+        ):
             raise NotFound("lesson_not_found")
         latest = {}
         if viewer.role != "teacher":
@@ -51,7 +58,10 @@ class LearningService:
     ) -> dict:
         learner = require_role(learner, "adult", "child")
         exercise = self.repo.exercise(exercise_id)
-        if not exercise or not exercise.lesson_published:
+        if not exercise or (
+            not exercise.lesson_published
+            and not self.repo.has_assignment_for_learner(learner.id, exercise.lesson_id)
+        ):
             raise NotFound("exercise_not_found")
         answer, correct = grade_answer(exercise, answer)
         self.repo.add_attempt(learner.id, exercise.id, answer, correct)

@@ -38,6 +38,7 @@ def lesson_value(item: LessonModel | None) -> Lesson | None:
         child_examples=item.child_examples,
         homework=item.homework,
         published=item.published,
+        archived=item.archived_at is not None,
         exercises=tuple(
             exercise_value(ex, published=item.published) for ex in item.exercises
         ),
@@ -48,7 +49,9 @@ class LearningRepositoryMixin:
     def lessons(self, *, published_only: bool = False) -> list[Lesson]:
         statement = select(LessonModel).options(selectinload(LessonModel.exercises))
         if published_only:
-            statement = statement.where(LessonModel.published.is_(True))
+            statement = statement.where(
+                LessonModel.published.is_(True), LessonModel.archived_at.is_(None)
+            )
         return [
             lesson_value(x)
             for x in self.db.scalars(

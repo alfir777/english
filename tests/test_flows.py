@@ -44,7 +44,7 @@ def test_closed_signup_and_parent_child_isolation():
     with TestClient(app) as teacher, TestClient(app) as parent, TestClient(app) as outsider, TestClient(app) as child:
         assert parent.post("/api/v1/register", json={"csrf": csrf(parent), "email": "parent@example.com", "name": "Parent", "password": "parent-password-123", "role": "parent"}).status_code == 403
         login(teacher, "teacher@example.com", "teacher-password-123")
-        response = teacher.patch("/api/v1/teacher/signup", json={"csrf": csrf(teacher), "open": True})
+        response = teacher.patch("/api/v1/admin/registration", json={"csrf": csrf(teacher), "open": True})
         assert response.status_code == 200
         response = parent.post("/api/v1/register", json={"csrf": csrf(parent), "email": "parent@example.com", "name": "Parent", "password": "parent-password-123", "role": "parent"})
         assert response.status_code == 200
@@ -70,8 +70,8 @@ def test_lesson_attempt_assignment_and_feedback():
     with TestClient(app) as teacher, TestClient(app) as learner, TestClient(app) as stranger:
         login(teacher, "teacher@example.com", "teacher-password-123")
         assert learner.get(f"/api/v1/lessons/{lesson_id}").status_code == 401
-        assert teacher.patch("/api/v1/teacher/signup", json={"csrf": csrf(teacher), "open": True}).status_code == 200
-        edit = teacher.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(teacher), "title": "Hello!", "objective": "Meet", "theory": "Hello", "adult_examples": "Hello, Anna", "child_examples": "Hello, Mia", "homework": "Write a dialogue", "published": True})
+        assert teacher.patch("/api/v1/admin/registration", json={"csrf": csrf(teacher), "open": True}).status_code == 200
+        edit = teacher.patch(f"/api/v1/admin/lessons/{lesson_id}", json={"csrf": csrf(teacher), "title": "Hello!", "objective": "Meet", "theory": "Hello", "adult_examples": "Hello, Anna", "child_examples": "Hello, Mia", "homework": "Write a dialogue", "published": True})
         assert edit.status_code == 200, edit.text
         response = learner.post("/api/v1/register", json={"csrf": csrf(learner), "email": "learner@example.com", "name": "Learner", "password": "learner-password-123", "role": "adult"})
         assert response.status_code == 200
@@ -160,10 +160,10 @@ def test_tutor_isolation_and_revocation():
         assert dashboard["registrations"] is None
         assert dashboard["signup_open"] is None
 
-        assert tutor_client.patch("/api/v1/teacher/signup", json={"csrf": csrf(tutor_client), "open": True}).status_code == 403
+        assert tutor_client.patch("/api/v1/admin/registration", json={"csrf": csrf(tutor_client), "open": True}).status_code == 403
         lesson_fields = {"title": "Changed", "objective": "Changed", "theory": "Changed", "adult_examples": "Changed", "child_examples": "Changed", "published": True}
-        assert tutor_client.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(tutor_client), **lesson_fields}).status_code == 403
-        assert admin_client.patch(f"/api/v1/teacher/lessons/{lesson_id}", json={"csrf": csrf(admin_client), **lesson_fields}).status_code == 200
+        assert tutor_client.patch(f"/api/v1/admin/lessons/{lesson_id}", json={"csrf": csrf(tutor_client), **lesson_fields}).status_code == 403
+        assert admin_client.patch(f"/api/v1/admin/lessons/{lesson_id}", json={"csrf": csrf(admin_client), **lesson_fields}).status_code == 200
         assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": other_id, "lesson_id": lesson_id}).status_code == 404
         assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": own_id, "lesson_id": lesson_id}).status_code == 200
         assignment_id = own_client.get("/api/v1/dashboard").json()["assignments"][0]["id"]
@@ -180,3 +180,45 @@ def test_tutor_isolation_and_revocation():
         assert tutor_client.post("/api/v1/teacher/assignments", json={"csrf": csrf(tutor_client), "learner_id": own_id, "lesson_id": lesson_id}).status_code == 404
         assert tutor_client.patch(f"/api/v1/teacher/assignments/{assignment_id}", json={"csrf": csrf(tutor_client), "feedback": "Again"}).status_code == 404
         assert own_client.get("/api/v1/dashboard").json()["assignments"][0]["feedback"] == "Good"
+
+
+def test_admin_api_denies_tutors_and_revokes_blocked_sessions():
+    with SessionLocal() as db:
+        db.add(UserModel(
+            email="tutor@example.com", name="Tutor", role="teacher",
+            password_hash=hash_password("tutor-password-123"),
+        ))
+        db.commit()
+    with TestClient(app) as admin, TestClient(app) as tutor, TestClient(app) as new_user:
+        login(admin, "teacher@example.com", "teacher-password-123")
+        login(tutor, "tutor@example.com", "tutor-password-123")
+        assert new_user.get("/api/v1/admin/users").status_code == 401
+        for path in ("/api/v1/admin/users", "/api/v1/admin/lessons", "/api/v1/admin/audit"):
+            assert tutor.get(path).status_code == 403
+        assert tutor.post("/api/v1/admin/users", json={
+            "csrf": csrf(tutor), "email": "evil@example.com", "name": "Evil",
+            "role": "teacher", "password": "evil-password-123",
+        }).status_code == 403
+        assert admin.post("/api/v1/admin/users", json={
+            "csrf": csrf(admin), "email": "evil@example.com", "name": "Evil",
+            "role": "teacher", "password": "evil-password-123", "is_superuser": True,
+        }).status_code == 422
+        created = admin.post("/api/v1/admin/users", json={
+            "csrf": csrf(admin), "email": "student@example.com", "name": "Student",
+            "role": "adult", "password": "student-password-123",
+        })
+        assert created.status_code == 200, created.text
+        assert created.json()["is_superuser"] is False
+        assert "password_hash" not in created.json()
+        login(new_user, "student@example.com", "student-password-123")
+        user_id = created.json()["id"]
+        blocked = admin.patch(f"/api/v1/admin/users/{user_id}", json={
+            "csrf": csrf(admin), "is_blocked": True,
+        })
+        assert blocked.status_code == 200, blocked.text
+        assert new_user.get("/api/v1/dashboard").status_code == 401
+        assert new_user.post("/api/v1/login", json={
+            "csrf": csrf(new_user), "identifier": "student@example.com",
+            "password": "student-password-123",
+        }).status_code == 401
+        assert any(item["action"] == "user.updated" for item in admin.get("/api/v1/admin/audit").json())

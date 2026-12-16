@@ -1,6 +1,11 @@
 MESSAGES = {
     "login_required": "Sign in to your account",
     "access_denied": "Access denied",
+    "invalid_admin_user": "Check user details and password (at least 12 characters)",
+    "user_not_found": "User not found",
+    "role_change_conflict": "Role cannot change while related data exists",
+    "lesson_in_use": "This lesson is in use and cannot be changed or deleted",
+    "archived_lesson": "Restore the lesson from the archive first",
     "invalid_exercise": "Check the question, options and answer",
     "invalid_credentials": "Incorrect username or password",
     "registration_closed": "Registration is closed",

@@ -25,14 +25,14 @@ class IdentityService:
 
     def current_user(self, user_id: object, auth_version: object) -> User | None:
         user = self.repo.user(user_id) if isinstance(user_id, int) else None
-        return user if user and auth_version == user.auth_version else None
+        return user if user and not user.is_blocked and auth_version == user.auth_version else None
 
     def signup_open(self) -> bool:
         return self.repo.signup_setting()
 
     def login(self, identifier: str, password: str) -> User:
         user = self.repo.user_by_identifier(identifier.strip().lower())
-        if not user or not self.hasher.verify(password, user.password_hash):
+        if not user or user.is_blocked or not self.hasher.verify(password, user.password_hash):
             raise Unauthenticated("invalid_credentials")
         return user
 
@@ -56,7 +56,7 @@ class IdentityService:
             raise Unavailable("password_reset_unavailable")
         email = email.strip().lower()
         user = self.repo.user_by_email(email)
-        if user is None:
+        if user is None or user.is_blocked:
             return None
         now = datetime.now(timezone.utc)
         recent = any(
