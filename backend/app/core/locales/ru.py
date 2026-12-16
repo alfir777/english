@@ -26,6 +26,7 @@ MESSAGES = {
     "lesson_exercises_required": "Для публикации нужны минимум два упражнения",
     "invalid_csrf": "Неверный токен формы. Обновите страницу.",
     "invalid_form": "Проверьте данные формы",
+    "internal_error": "Внутренняя ошибка сервера",
     "not_found": "Страница не найдена",
     "frontend_build_missing": "Соберите фронтенд командой npm run build",
     "child_created": "Профиль ребёнка создан",

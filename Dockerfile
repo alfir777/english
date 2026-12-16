@@ -1,5 +1,6 @@
 FROM node:24-alpine AS frontend-build
 WORKDIR /app/frontend
+ARG VITE_SENTRY_DSN
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./

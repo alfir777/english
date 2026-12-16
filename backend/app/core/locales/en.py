@@ -26,6 +26,7 @@ MESSAGES = {
     "lesson_exercises_required": "At least two exercises are required to publish a lesson",
     "invalid_csrf": "Invalid form token. Refresh the page.",
     "invalid_form": "Check the form data",
+    "internal_error": "Internal server error",
     "not_found": "Page not found",
     "frontend_build_missing": "Build the frontend with npm run build",
     "child_created": "Child profile created",
