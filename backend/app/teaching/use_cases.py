@@ -38,6 +38,7 @@ class TeacherService:
             "assignments": [
                 {
                     "id": x.id,
+                    "learner_id": x.learner_id,
                     "learner_name": x.learner_name,
                     "lesson_title": x.lesson_title,
                     "submission": x.submission,

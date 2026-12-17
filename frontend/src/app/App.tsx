@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { Session } from '@/entities/session';
 import { AuthForm, PasswordRecoveryForm } from '@/features/auth';
@@ -14,9 +14,11 @@ import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { ErrorView, Loading } from '@/shared/ui';
 import { SiteLayout } from '@/widgets/site-layout';
+import { WorkspaceLayout } from '@/widgets/workspace-layout';
 
 export function App() {
   const t = useUi();
+  const location = useLocation();
   const query = useQueryClient();
   const {
     data: session,
@@ -40,56 +42,78 @@ export function App() {
   const requireUser = (page: ReactNode) =>
     session.user ? page : <Navigate to="/login" replace />;
   const requireAdmin = (page: ReactNode) =>
-    session.user?.is_superuser && session.user.role === 'teacher'
-      ? page
-      : <Navigate to="/dashboard" replace />;
-
-  const dashboard =
-    session.user?.role === 'teacher' ? (
-      <TeacherDashboardPage session={session} />
-    ) : session.user?.role === 'parent' ? (
-      <ParentDashboardPage session={session} />
+    session.user?.is_superuser && session.user.role === 'teacher' ? (
+      page
     ) : (
-      <LearnerDashboardPage session={session} />
+      <Navigate to="/dashboard" replace />
     );
 
-  return (
+  const dashboard = session.user?.is_superuser ? (
+    <Navigate to="/admin" replace />
+  ) : session.user?.role === 'teacher' ? (
+    <TeacherDashboardPage session={session} />
+  ) : session.user?.role === 'parent' ? (
+    <ParentDashboardPage session={session} />
+  ) : (
+    <LearnerDashboardPage session={session} />
+  );
+
+  const content = (
+    <Routes>
+      <Route path="/" element={<HomePage session={session} />} />
+      <Route
+        path="/login"
+        element={<AuthForm session={session} mode="login" refresh={refresh} />}
+      />
+      <Route
+        path="/register"
+        element={
+          <AuthForm session={session} mode="register" refresh={refresh} />
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={<PasswordRecoveryForm session={session} />}
+      />
+      <Route
+        path="/reset-password"
+        element={<PasswordRecoveryForm session={session} confirm />}
+      />
+      <Route path="/dashboard" element={requireUser(dashboard)} />
+      <Route
+        path="/admin"
+        element={requireAdmin(<AdminPage session={session} />)}
+      />
+      <Route
+        path="/admin/lessons/:id"
+        element={requireAdmin(<LessonEditorPage session={session} />)}
+      />
+      <Route
+        path="/admin/lessons/:id/preview"
+        element={requireAdmin(<AdminLessonPreviewPage />)}
+      />
+      <Route
+        path="/lessons/:id"
+        element={requireUser(<LessonPage session={session} />)}
+      />
+      <Route
+        path="*"
+        element={<ErrorView message={t('Страница не найдена')} />}
+      />
+    </Routes>
+  );
+  const workspace =
+    session.user &&
+    (location.pathname === '/dashboard' ||
+      location.pathname.startsWith('/admin') ||
+      location.pathname.startsWith('/lessons/'));
+  return workspace ? (
+    <WorkspaceLayout session={session} refresh={refresh}>
+      {content}
+    </WorkspaceLayout>
+  ) : (
     <SiteLayout session={session} refresh={refresh}>
-      <Routes>
-        <Route path="/" element={<HomePage session={session} />} />
-        <Route
-          path="/login"
-          element={
-            <AuthForm session={session} mode="login" refresh={refresh} />
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <AuthForm session={session} mode="register" refresh={refresh} />
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={<PasswordRecoveryForm session={session} />}
-        />
-        <Route
-          path="/reset-password"
-          element={<PasswordRecoveryForm session={session} confirm />}
-        />
-        <Route path="/dashboard" element={requireUser(dashboard)} />
-        <Route path="/admin" element={requireAdmin(<AdminPage session={session} />)} />
-        <Route path="/admin/lessons/:id" element={requireAdmin(<LessonEditorPage session={session} />)} />
-        <Route path="/admin/lessons/:id/preview" element={requireAdmin(<AdminLessonPreviewPage />)} />
-        <Route
-          path="/lessons/:id"
-          element={requireUser(<LessonPage session={session} />)}
-        />
-        <Route
-          path="*"
-          element={<ErrorView message={t('Страница не найдена')} />}
-        />
-      </Routes>
+      {content}
     </SiteLayout>
   );
 }

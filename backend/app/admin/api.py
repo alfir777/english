@@ -21,6 +21,20 @@ def services(session) -> tuple[AdminService, TeacherService]:
     return AdminService(repo, hasher), TeacherService(repo, get_settings().app_config)
 
 
+@router.get("/overview")
+async def overview(
+    actor: User = Depends(current_admin), db: AsyncSession = Depends(get_admin_db)
+):
+    return await db.run_sync(lambda session: services(session)[0].overview(actor))
+
+
+@router.get("/reports")
+async def reports(
+    actor: User = Depends(current_admin), db: AsyncSession = Depends(get_admin_db)
+):
+    return await db.run_sync(lambda session: services(session)[0].reports(actor))
+
+
 @router.get("/users")
 async def users(
     q: str = "", limit: int = Query(50, ge=1, le=100),

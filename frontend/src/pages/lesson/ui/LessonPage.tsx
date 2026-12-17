@@ -1,17 +1,96 @@
-import { useUi } from '@/shared/i18n'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Sparkles } from 'lucide-react'
-import { api } from '@/shared/api'
-import { Pill, Loading, ErrorView } from '@/shared/ui'
-import { card } from '@/shared/ui'
-import { ExerciseCard } from '@/features/exercise-attempt'
-import type { Session } from '@/entities/session'
-import type { Lesson } from '@/entities/lesson'
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import type { Session } from '@/entities/session';
+import type { Lesson } from '@/entities/lesson';
+import { ExerciseCard } from '@/features/exercise-attempt';
+import { api } from '@/shared/api';
+import { useUi } from '@/shared/i18n';
+import { ErrorView, Loading, Pill, WorkspaceHeading, panel } from '@/shared/ui';
 
 export function LessonPage({ session }: { session: Session }) {
-  const t = useUi()
-  const { id } = useParams(); const query = useQueryClient(); const { data, error, isLoading } = useQuery({ queryKey: ['lesson', id], queryFn: () => api<Lesson>(`/lessons/${id}`) })
-  if (isLoading) return <Loading/>; if (error || !data) return <ErrorView message={(error as Error)?.message}/>
-  return <div className="mx-auto max-w-5xl px-5 py-12 lg:px-8"><Link to="/dashboard" className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300"><ArrowLeft size={16}/> {t("К урокам")}</Link><div className="mt-9"><Pill>{data.level} {t("· Урок")} {data.position}</Pill><h1 className="mt-5 text-4xl font-bold tracking-tight text-emerald-950 dark:text-emerald-100 sm:text-5xl">{data.title}</h1><p className="mt-3 max-w-2xl text-lg text-stone-600 dark:text-slate-300">{data.objective}</p></div><section className={`${card} mt-10 bg-[#f0f5ea] dark:bg-slate-900`}><h2 className="text-2xl font-bold text-emerald-950 dark:text-emerald-100">{t("Разбираем тему")}</h2><p className="mt-4 whitespace-pre-line leading-8 text-stone-700 dark:text-slate-200">{data.theory}</p><div className="mt-8 rounded-xl bg-white/80 dark:bg-slate-800/80 p-5"><p className="text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">{t("Примеры")}</p><p className="mt-3 whitespace-pre-line leading-8 text-stone-700 dark:text-slate-200">{session.user?.role === 'child' ? data.child_examples : data.adult_examples}</p></div></section><section className="mt-12"><div className="mb-6 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300"><Sparkles size={20}/></span><h2 className="text-2xl font-bold text-emerald-950 dark:text-emerald-100">{t("Время практики")}</h2></div><div className="grid gap-5">{data.exercises.map(ex => session.user?.role === 'teacher' ? <div className={card} key={ex.id}><h3 className="font-bold">{ex.prompt}</h3><p className="mt-2 text-sm text-stone-600 dark:text-slate-300">{t("Ответ:")} {ex.answer}</p></div> : <ExerciseCard key={ex.id} exercise={ex} latest={data.latest?.[ex.id]} csrf={session.csrf} refresh={() => query.invalidateQueries({ queryKey: ['lesson', id] })}/>)}</div></section><section className={`${card} mt-10`}><p className="text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">{t("Домашнее задание")}</p><h2 className="mt-3 text-xl font-bold text-emerald-950 dark:text-emerald-100">{t("Закрепите результат")}</h2><p className="mt-3 text-stone-600 dark:text-slate-300">{data.homework}</p><p className="mt-4 text-sm text-stone-500 dark:text-slate-400">{t("Если преподаватель назначил урок, отправьте ответ через карточку задания в кабинете.")}</p></section></div>
+  const t = useUi();
+  const { id } = useParams();
+  const query = useQueryClient();
+  const { data, error, isLoading } = useQuery({
+    queryKey: ['lesson', id],
+    queryFn: () => api<Lesson>(`/lessons/${id}`),
+  });
+  if (isLoading) return <Loading />;
+  if (error || !data) return <ErrorView message={(error as Error)?.message} />;
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-7 sm:px-6 lg:px-8">
+      <Link
+        to="/dashboard"
+        className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-emerald-800 dark:text-emerald-300"
+      >
+        <ArrowLeft size={16} />
+        {t('К урокам')}
+      </Link>
+      <WorkspaceHeading
+        eyebrow={`${data.level} · ${t('Урок')} ${data.position}`}
+        title={data.title}
+        description={data.objective}
+        action={<Pill>{data.level}</Pill>}
+      />
+      <section className={`${panel} overflow-hidden`}>
+        <div className="px-5 py-6 sm:px-7">
+          <h2 className="text-base font-semibold">{t('Разбираем тему')}</h2>
+          <p className="mt-4 whitespace-pre-line leading-7 text-stone-700 dark:text-slate-200">
+            {data.theory}
+          </p>
+        </div>
+        <div className="border-t border-stone-100 bg-emerald-50/50 px-5 py-5 dark:border-slate-800 dark:bg-emerald-950/20 sm:px-7">
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            {t('Примеры')}
+          </p>
+          <p className="mt-2 whitespace-pre-line leading-7 text-stone-700 dark:text-slate-200">
+            {session.user?.role === 'child'
+              ? data.child_examples
+              : data.adult_examples}
+          </p>
+        </div>
+      </section>
+      <section className="mt-8">
+        <h2 className="mb-4 text-lg font-semibold">{t('Время практики')}</h2>
+        <div className="grid gap-3">
+          {data.exercises.map((exercise) =>
+            session.user?.role === 'teacher' ? (
+              <div className={`${panel} p-5`} key={exercise.id}>
+                <h3 className="font-medium">{exercise.prompt}</h3>
+                <p className="mt-2 text-sm text-stone-600 dark:text-slate-300">
+                  {t('Ответ:')} {exercise.answer}
+                </p>
+              </div>
+            ) : (
+              <ExerciseCard
+                key={exercise.id}
+                exercise={exercise}
+                latest={data.latest?.[exercise.id]}
+                csrf={session.csrf}
+                refresh={() =>
+                  query.invalidateQueries({ queryKey: ['lesson', id] })
+                }
+              />
+            ),
+          )}
+        </div>
+      </section>
+      {data.homework && (
+        <section className={`${panel} mt-8 p-5 sm:p-7`}>
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            {t('Домашнее задание')}
+          </p>
+          <p className="mt-3 whitespace-pre-line text-sm leading-7 text-stone-700 dark:text-slate-200">
+            {data.homework}
+          </p>
+          <p className="mt-3 text-xs text-stone-500 dark:text-slate-400">
+            {t(
+              'Если преподаватель назначил урок, отправьте ответ через карточку задания в кабинете.',
+            )}
+          </p>
+        </section>
+      )}
+    </div>
+  );
 }
