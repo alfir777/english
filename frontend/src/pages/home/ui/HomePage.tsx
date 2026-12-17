@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Session } from '@/entities/session';
+import heroImage from '@/shared/assets/learning-together.png';
 import { useUi } from '@/shared/i18n';
 import { btn, secondary } from '@/shared/ui';
 
@@ -79,7 +80,7 @@ export function HomePage({ session }: { session: Session }) {
           </div>
           <div className="overflow-hidden rounded-[1.75rem] bg-emerald-800 shadow-[0_25px_70px_rgba(18,69,49,.14)]">
             <img
-              src="/images/learning-together.png"
+              src={heroImage}
               alt={t(
                 'Преподаватель занимается с учеником, родитель помогает ребёнку',
               )}

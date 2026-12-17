@@ -78,6 +78,7 @@ def test_tutor_queries_and_writes_require_an_active_link():
         assignment = repo.assignments_for_learner(learner.id)[0]
         assert [item["id"] for item in service.dashboard(tutor_user)["assignments"]] == [assignment.id]
         assert service.dashboard(tutor_user)["assignments"][0]["learner_id"] == learner.id
+        assert service.dashboard(tutor_user)["assignments"][0]["lesson_id"] == lesson.id
         with pytest.raises(NotFound):
             service.feedback(other_user, assignment.id, "Wrong tutor")
         service.feedback(tutor_user, assignment.id, "Good")

@@ -5,6 +5,7 @@ import type { Session } from '@/entities/session';
 import type { DashboardData } from '@/entities/learner';
 import { LessonTile } from '@/entities/lesson';
 import { useHomeworkSubmit } from '@/features/homework-submit';
+import { ConnectionList } from '@/features/student-management';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import {
@@ -127,6 +128,7 @@ export function LearnerDashboardPage({ session }: { session: Session }) {
         action={<Pill>{session.user?.level}</Pill>}
       />
       <Message error={problem} success={message} />
+      {session.user?.role === 'adult' && <ConnectionList session={session} />}
       {assignmentsView ? (
         <section>
           <h2 className="mb-4 text-lg font-semibold">

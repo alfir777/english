@@ -4,7 +4,11 @@ from sqlalchemy.orm import selectinload
 from app.admin.models import AdminAuditEventModel
 from app.auth.models import UserModel
 from app.learning.models import AttemptModel, ExerciseModel, LessonModel
-from app.teaching.models import AssignmentModel, TutorStudentLinkModel
+from app.teaching.models import (
+    AssignmentModel,
+    StudentProfileModel,
+    TutorStudentLinkModel,
+)
 
 
 def admin_user_data(user: UserModel) -> dict:
@@ -67,6 +71,9 @@ class AdminRepositoryMixin:
             ),
             select(AssignmentModel.id).where(
                 or_(AssignmentModel.teacher_id == user_id, AssignmentModel.learner_id == user_id)
+            ),
+            select(StudentProfileModel.id).where(
+                or_(StudentProfileModel.tutor_id == user_id, StudentProfileModel.account_id == user_id)
             ),
             select(AttemptModel.id).where(AttemptModel.learner_id == user_id),
         )

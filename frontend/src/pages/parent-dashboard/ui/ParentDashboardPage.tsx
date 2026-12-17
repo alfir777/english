@@ -1,28 +1,32 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GraduationCap, Plus } from 'lucide-react';
-import type { Session } from '@/entities/session';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Learner } from '@/entities/learner';
+import type { Session } from '@/entities/session';
 import { useParentProfiles } from '@/features/parent-profiles';
+import { ConnectionList } from '@/features/student-management';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import {
   Drawer,
   EmptyState,
   ErrorView,
+  field,
   Label,
   Loading,
   Message,
   Pill,
-  WorkspaceHeading,
-  field,
   panel,
   primaryButton,
   quietButton,
+  WorkspaceHeading,
 } from '@/shared/ui';
 
 export function ParentDashboardPage({ session }: { session: Session }) {
   const t = useUi();
+  const [searchParams] = useSearchParams();
+  const invite = searchParams.get('invite');
   const { data, error, isLoading } = useQuery({
     queryKey: ['parent'],
     queryFn: () => api<{ children: Learner[] }>('/parent'),
@@ -52,6 +56,21 @@ export function ParentDashboardPage({ session }: { session: Session }) {
         }
       />
       <Message error={problem} success={message} />
+      {invite && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
+          <p className="text-sm text-emerald-950 dark:text-emerald-100">
+            {t(
+              'После создания профиля ребёнка вернитесь к приглашению преподавателя.',
+            )}
+          </p>
+          <Link
+            to={`/invite/${encodeURIComponent(invite)}`}
+            className={primaryButton}
+          >
+            {t('Вернуться к приглашению')}
+          </Link>
+        </div>
+      )}
       {data.children.length ? (
         <div className={panel}>
           <div className="hidden grid-cols-[minmax(0,1fr)_100px_130px_150px] gap-3 border-b border-stone-100 bg-stone-50/70 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400 sm:grid">
@@ -117,6 +136,7 @@ export function ParentDashboardPage({ session }: { session: Session }) {
           }
         />
       )}
+      <ConnectionList session={session} />
       {drawer && (
         <Drawer
           title={

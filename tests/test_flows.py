@@ -260,3 +260,81 @@ def test_admin_api_denies_tutors_and_revokes_blocked_sessions():
             "password": "student-password-123",
         }).status_code == 401
         assert any(item["action"] == "user.updated" for item in admin.get("/api/v1/admin/audit").json())
+
+
+def test_student_card_invitation_api_requires_confirmation_and_isolates_tutors():
+    with SessionLocal() as db:
+        tutor = UserModel(
+            email="tutor@example.com", name="Tutor", role="teacher",
+            password_hash=hash_password("tutor-password-123"),
+        )
+        other = UserModel(
+            email="other-tutor@example.com", name="Other", role="teacher",
+            password_hash=hash_password("other-password-123"),
+        )
+        parent = UserModel(
+            email="parent@example.com", name="Parent", role="parent",
+            password_hash=hash_password("parent-password-123"),
+        )
+        db.add_all([tutor, other, parent])
+        db.flush()
+        child = UserModel(
+            username="test_child", name="Child", role="child", parent_id=parent.id,
+            password_hash=hash_password("child-password-123"),
+        )
+        db.add(child)
+        db.commit()
+        child_id = child.id
+
+    with TestClient(app) as teacher, TestClient(app) as stranger, TestClient(app) as family:
+        login(teacher, "tutor@example.com", "tutor-password-123")
+        login(stranger, "other-tutor@example.com", "other-password-123")
+        login(family, "parent@example.com", "parent-password-123")
+        created = teacher.post("/api/v1/teacher/students", json={
+            "csrf": csrf(teacher), "name": "Child's private card",
+            "level": "A2", "notes": "Needs speaking practice",
+        })
+        assert created.status_code == 200, created.text
+        profile_id = created.json()["student"]["id"]
+        assert created.json()["student"]["account_id"] is None
+        assert stranger.get(f"/api/v1/teacher/students/{profile_id}").status_code == 404
+        assert stranger.get("/api/v1/teacher/students").json()["students"] == []
+        assert family.get(f"/api/v1/teacher/students/{profile_id}").status_code == 403
+
+        invited = teacher.post(
+            f"/api/v1/teacher/students/{profile_id}/invitations",
+            json={"csrf": csrf(teacher)},
+        )
+        assert invited.status_code == 200, invited.text
+        token = invited.json()["invitation"]["token"]
+        assert family.get(f"/api/v1/invitations/{token}").json()["status"] == "pending"
+        assert teacher.post(
+            f"/api/v1/teacher/students/{profile_id}/invitations",
+            json={"csrf": csrf(teacher)},
+        ).status_code == 400
+        reissued = teacher.post(
+            f"/api/v1/teacher/students/{profile_id}/invitations/reissue",
+            json={"csrf": csrf(teacher)},
+        )
+        assert reissued.status_code == 200, reissued.text
+        assert family.get(f"/api/v1/invitations/{token}").json()["status"] == "revoked"
+        token = reissued.json()["invitation"]["token"]
+        assert teacher.get(f"/api/v1/teacher/students/{profile_id}").json()["status"] == "invited"
+        confirmed = family.post(f"/api/v1/invitations/{token}/accept", json={
+            "csrf": csrf(family), "child_id": child_id,
+        })
+        assert confirmed.status_code == 200, confirmed.text
+        assert confirmed.json()["profile_id"] == profile_id
+        assert family.get(f"/api/v1/invitations/{token}").json()["status"] == "accepted"
+        assert family.post(f"/api/v1/invitations/{token}/accept", json={
+            "csrf": csrf(family), "child_id": child_id,
+        }).status_code == 404
+        detail = teacher.get(f"/api/v1/teacher/students/{profile_id}").json()
+        assert detail["status"] == "connected"
+        assert detail["account_id"] == child_id
+        assert detail["name"] == "Child's private card"
+        assert family.get("/api/v1/connections").json()["connections"][0]["profile_id"] == profile_id
+        assert family.post(f"/api/v1/connections/{profile_id}/revoke", json={
+            "csrf": csrf(family),
+        }).status_code == 200
+        assert teacher.get(f"/api/v1/teacher/students/{profile_id}").json()["status"] == "disconnected"

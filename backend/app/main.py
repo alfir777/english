@@ -95,6 +95,8 @@ v1.include_router(admin_api.router)
 v1.include_router(families_api.router)
 v1.include_router(learning_api.router)
 v1.include_router(teaching_api.router)
+v1.include_router(teaching_api.invitations_router)
+v1.include_router(teaching_api.connections_router)
 v1.include_router(reports_api.router)
 
 
