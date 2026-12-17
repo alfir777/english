@@ -39,6 +39,7 @@ class TeacherService:
                 {
                     "id": x.id,
                     "learner_id": x.learner_id,
+                    "lesson_id": x.lesson_id,
                     "learner_name": x.learner_name,
                     "lesson_title": x.lesson_title,
                     "submission": x.submission,

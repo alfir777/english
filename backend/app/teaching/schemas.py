@@ -12,6 +12,24 @@ class FeedbackBody(CsrfBody):
     feedback: str
 
 
+class StudentProfileBody(CsrfBody):
+    name: str
+    level: str = "A1"
+    notes: str = ""
+
+
+class StudentNoteBody(CsrfBody):
+    text: str
+
+
+class ArchiveStudentBody(CsrfBody):
+    archived: bool
+
+
+class AcceptInvitationBody(CsrfBody):
+    child_id: int | None = None
+
+
 class SignupBody(CsrfBody):
     open: bool
 

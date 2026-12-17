@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import heroImage from '@/shared/assets/learning-together.png';
 import { useUi } from '@/shared/i18n';
 
 export function AuthShell({
@@ -17,7 +18,7 @@ export function AuthShell({
     <div className="mx-auto grid min-h-[min(720px,calc(100vh-4rem))] max-w-7xl lg:grid-cols-[.86fr_1.14fr]">
       <aside className="relative hidden overflow-hidden bg-emerald-950 text-white lg:flex lg:flex-col lg:justify-end">
         <img
-          src="/images/learning-together.png"
+          src={heroImage}
           alt=""
           className="absolute inset-0 h-full w-full object-cover opacity-45"
           loading="lazy"

@@ -5,6 +5,7 @@ import type { Session } from '@/entities/session';
 import { AuthForm, PasswordRecoveryForm } from '@/features/auth';
 import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
+import { InvitationPage } from '@/pages/invitation';
 import { LearnerDashboardPage } from '@/pages/learner-dashboard';
 import { LessonPage } from '@/pages/lesson';
 import { LessonEditorPage } from '@/pages/lesson-editor';
@@ -80,6 +81,10 @@ export function App() {
         element={<PasswordRecoveryForm session={session} confirm />}
       />
       <Route path="/dashboard" element={requireUser(dashboard)} />
+      <Route
+        path="/invite/:token"
+        element={<InvitationPage session={session} />}
+      />
       <Route
         path="/admin"
         element={requireAdmin(<AdminPage session={session} />)}

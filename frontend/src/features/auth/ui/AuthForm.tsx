@@ -1,11 +1,11 @@
-import { type FormEvent, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Session, User } from '@/entities/session';
 import { mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
-import { Label, Message, PasswordField, btn, field } from '@/shared/ui';
+import { btn, field, Label, Message, PasswordField } from '@/shared/ui';
 import { AuthShell } from './AuthShell';
 import { RoleSelection } from './RoleSelection';
 
@@ -32,11 +32,19 @@ export function AuthForm({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const role = registrationRole(searchParams.get('role'));
+  const invite = searchParams.get('invite');
+  const inviteQuery = invite ? `?invite=${encodeURIComponent(invite)}` : '';
 
-  if (session.user) return <Navigate to="/dashboard" replace />;
+  if (session.user)
+    return (
+      <Navigate
+        to={invite ? `/invite/${encodeURIComponent(invite)}` : '/dashboard'}
+        replace
+      />
+    );
   if (mode === 'register' && !session.signup_open)
     return <Navigate to="/" replace />;
-  if (mode === 'register' && !role) return <RoleSelection />;
+  if (mode === 'register' && !role) return <RoleSelection invite={invite} />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +63,7 @@ export function AuthForm({
         user: result.user,
         csrf: result.csrf,
       });
-      navigate('/dashboard');
+      navigate(invite ? `/invite/${encodeURIComponent(invite)}` : '/dashboard');
       refresh();
     } catch (cause) {
       setError((cause as Error).message);
@@ -72,7 +80,7 @@ export function AuthForm({
   const back =
     mode === 'register' ? (
       <Link
-        to="/register"
+        to={`/register${inviteQuery}`}
         className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 dark:text-emerald-300"
       >
         <ArrowLeft size={17} aria-hidden="true" />
@@ -165,7 +173,7 @@ export function AuthForm({
               {t('Нет аккаунта?')}{' '}
               <Link
                 className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
-                to="/register"
+                to={`/register${inviteQuery}`}
               >
                 {t('Зарегистрироваться')}
               </Link>
@@ -175,7 +183,7 @@ export function AuthForm({
               {t('Уже учитесь?')}{' '}
               <Link
                 className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
-                to="/login"
+                to={`/login${inviteQuery}`}
               >
                 {t('Войти')}
               </Link>

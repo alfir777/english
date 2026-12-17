@@ -1,71 +1,119 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   Check,
   ChevronRight,
   GraduationCap,
+  Link2,
+  Plus,
   Search,
   Send,
+  UserRoundPlus,
 } from 'lucide-react';
-import type { Session } from '@/entities/session';
-import type { Learner } from '@/entities/learner';
-import type { Lesson } from '@/entities/lesson';
+import { type FormEvent, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { Assignment } from '@/entities/assignment';
+import type { Lesson } from '@/entities/lesson';
+import type { Session } from '@/entities/session';
+import type {
+  StudentDetail,
+  StudentInvitation,
+  StudentList,
+  StudentProfile,
+} from '@/entities/student-profile';
 import type { TeacherData } from '@/entities/teacher';
+import {
+  InvitationDialog,
+  StudentForm,
+  useStudentAction,
+} from '@/features/student-management';
 import { useTeacherAction } from '@/features/teacher-management';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import {
+  ActionMenu,
+  ConfirmDialog,
+  Drawer,
   EmptyState,
   ErrorView,
+  field,
   Label,
   Loading,
   Message,
   Pill,
-  WorkspaceHeading,
-  field,
   panel,
   primaryButton,
   quietButton,
+  WorkspaceHeading,
 } from '@/shared/ui';
 
-function progressTotal(learner: Learner) {
-  return Object.values(learner.progress).reduce(
-    (sum, item) => sum + item.passed,
-    0,
-  );
-}
+type View = 'workspace' | 'materials' | 'assignments';
+type DrawerMode = 'choose' | 'create' | 'create-invite' | 'edit' | null;
+type Confirmation = {
+  title: string;
+  description: string;
+  label: string;
+  action: () => Promise<unknown>;
+} | null;
 
 export function TeacherDashboardPage({ session }: { session: Session }) {
   const t = useUi();
   const [params, setParams] = useSearchParams();
+  const view: View =
+    params.get('view') === 'materials' || params.get('view') === 'assignments'
+      ? (params.get('view') as View)
+      : 'workspace';
   const { data, error, isLoading } = useQuery({
     queryKey: ['teacher'],
     queryFn: () => api<TeacherData>('/teacher'),
   });
-  const { run, problem, message } = useTeacherAction(session);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const profiles = useQuery({
+    queryKey: ['students'],
+    queryFn: () => api<StudentList>('/teacher/students'),
+  });
+  const requestedId = Number(params.get('student'));
+  const selectedProfile =
+    profiles.data?.students.find((item) => item.id === requestedId) ||
+    profiles.data?.students.find((item) => !item.archived) ||
+    profiles.data?.students[0];
+  const profileId = selectedProfile?.id || 0;
+  const detail = useQuery({
+    queryKey: ['students', profileId],
+    queryFn: () => api<StudentDetail>(`/teacher/students/${profileId}`),
+    enabled: profileId > 0,
+  });
+  const studentAction = useStudentAction(session);
+  const teacherAction = useTeacherAction(session);
+  const [drawer, setDrawer] = useState<DrawerMode>(null);
+  const [invitationModal, setInvitationModal] = useState<{
+    student: StudentProfile;
+    invitation: StudentInvitation;
+  } | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [studentSearch, setStudentSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [materialSearch, setMaterialSearch] = useState('');
   const [level, setLevel] = useState('all');
-  const rawView = params.get('view');
-  const view =
-    rawView === 'materials' || rawView === 'assignments'
-      ? rawView
-      : 'workspace';
-  const setView = (next: 'workspace' | 'materials' | 'assignments') =>
-    setParams(next === 'workspace' ? {} : { view: next });
 
-  if (isLoading) return <Loading />;
-  if (error || !data) return <ErrorView message={error?.message} />;
+  function updateParams(next: { view?: View; student?: number }) {
+    const values = new URLSearchParams(params);
+    if (next.view) {
+      if (next.view === 'workspace') values.delete('view');
+      else values.set('view', next.view);
+    }
+    if (next.student) values.set('student', String(next.student));
+    setParams(values);
+  }
+
+  if (isLoading || profiles.isLoading) return <Loading />;
+  if (error || profiles.error || !data || !profiles.data)
+    return <ErrorView message={error?.message || profiles.error?.message} />;
   const teacherData = data;
-  const selected =
-    data.learners.find((item) => item.id === selectedId) || data.learners[0];
-  const students = data.learners.filter((item) =>
-    item.name.toLocaleLowerCase().includes(studentSearch.toLocaleLowerCase()),
-  );
+  const student = detail.data?.id === profileId ? detail.data : null;
+  const learner = student?.status === 'connected' ? student.learner : null;
+  const assignments = learner
+    ? data.assignments.filter((item) => item.learner_id === learner.id)
+    : [];
   const published = data.lessons.filter((item) => item.published);
   const materials = published
     .filter(
@@ -76,11 +124,102 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
           .includes(materialSearch.toLocaleLowerCase()),
     )
     .sort((a, b) => a.level.localeCompare(b.level) || a.position - b.position);
-  const selectedAssignments = selected
-    ? data.assignments.filter((item) => item.learner_id === selected.id)
-    : [];
+  const filteredStudents = profiles.data.students.filter(
+    (item) =>
+      (statusFilter === 'archived'
+        ? item.archived
+        : !item.archived &&
+          (statusFilter === 'active' || item.status === statusFilter)) &&
+      item.name.toLocaleLowerCase().includes(studentSearch.toLocaleLowerCase()),
+  );
+  const statusLabel = (item: StudentProfile) =>
+    item.archived
+      ? t('В архиве')
+      : item.status === 'connected'
+        ? t('Подключён')
+        : item.status === 'invited'
+          ? t('Приглашён')
+          : item.status === 'disconnected'
+            ? t('Связь отозвана')
+            : t('Без аккаунта');
+  const statusTone = (item: StudentProfile): 'green' | 'orange' | 'gray' =>
+    item.status === 'connected' && !item.archived
+      ? 'green'
+      : item.status === 'disconnected' || item.status === 'invited'
+        ? 'orange'
+        : 'gray';
 
-  function materialRow(lesson: Lesson, learner?: Learner) {
+  async function saveStudent(values: {
+    name: string;
+    level: string;
+    notes: string;
+  }) {
+    if (drawer === 'edit' && student) {
+      const result = await studentAction.run<{ student: StudentProfile }>(
+        `/teacher/students/${student.id}`,
+        values,
+        'PATCH',
+      );
+      if (result) setDrawer(null);
+      return;
+    }
+    const result = await studentAction.run<{ student: StudentProfile }>(
+      '/teacher/students',
+      values,
+    );
+    if (!result) return;
+    updateParams({ view: 'workspace', student: result.student.id });
+    if (drawer === 'create-invite') {
+      const invited = await studentAction.run<{
+        invitation: StudentInvitation;
+      }>(`/teacher/students/${result.student.id}/invitations`);
+      if (invited)
+        setInvitationModal({
+          student: result.student,
+          invitation: invited.invitation,
+        });
+    }
+    setDrawer(null);
+  }
+
+  async function openInvitation(profile: StudentDetail) {
+    const existing = profile.invitations.find(
+      (item) => item.status === 'pending',
+    );
+    if (existing) {
+      setInvitationModal({ student: profile, invitation: existing });
+      return;
+    }
+    const result = await studentAction.run<{ invitation: StudentInvitation }>(
+      `/teacher/students/${profile.id}/invitations`,
+    );
+    if (result)
+      setInvitationModal({ student: profile, invitation: result.invitation });
+  }
+
+  async function reissueInvitation() {
+    if (!invitationModal) return;
+    const result = await studentAction.run<{ invitation: StudentInvitation }>(
+      `/teacher/students/${invitationModal.student.id}/invitations/reissue`,
+    );
+    if (result)
+      setInvitationModal({ ...invitationModal, invitation: result.invitation });
+  }
+
+  async function revokeInvitation() {
+    if (!invitationModal) return;
+    const { student: profile, invitation } = invitationModal;
+    const result = await studentAction.run(
+      `/teacher/students/${profile.id}/invitations/${invitation.id}/revoke`,
+    );
+    if (result)
+      setInvitationModal({
+        student: profile,
+        invitation: { ...invitation, status: 'revoked' },
+      });
+  }
+
+  function materialRow(lesson: Lesson) {
     const assigned =
       learner &&
       teacherData.assignments.some(
@@ -94,19 +233,15 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
         className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3 last:border-b-0 dark:border-slate-800 sm:flex-nowrap"
       >
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
-          <BookOpen size={17} />
+          <BookOpen size={17} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-sm font-medium text-stone-900 dark:text-white"
-            title={lesson.title}
-          >
+          <p className="truncate text-sm font-medium" title={lesson.title}>
             {lesson.title}
           </p>
-          <p className="truncate text-xs text-stone-500 dark:text-slate-400">
+          <p className="text-xs text-stone-500 dark:text-slate-400">
             {lesson.level} · {t('Урок')} {lesson.position}
-            {progress &&
-              ` · ${progress.passed}/${progress.total} ${t('Упражнения').toLocaleLowerCase()}`}
+            {progress ? ` · ${progress.passed}/${progress.total}` : ''}
           </p>
         </div>
         {learner && (
@@ -115,7 +250,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
             className={quietButton}
             disabled={!!assigned}
             onClick={() =>
-              run('/teacher/assignments', {
+              teacherAction.run('/teacher/assignments', {
                 learner_id: learner.id,
                 lesson_id: lesson.id,
               })
@@ -188,7 +323,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
             className="mt-5 grid gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void run(
+              void teacherAction.run(
                 `/teacher/assignments/${assignment.id}`,
                 {
                   feedback: String(
@@ -226,8 +361,21 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
         eyebrow={session.user?.name}
         title={t('Рабочий журнал')}
         description={t('Ученики, материалы и домашние задания в одном месте.')}
+        action={
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => setDrawer('choose')}
+          >
+            <Plus size={16} />
+            {t('Добавить ученика')}
+          </button>
+        }
       />
-      <Message error={problem} success={message} />
+      <Message
+        error={studentAction.problem || teacherAction.problem}
+        success={studentAction.message || teacherAction.message}
+      />
       <div className="mb-5 flex flex-wrap gap-2 border-b border-stone-200 pb-3 dark:border-slate-800 md:hidden">
         {(
           [
@@ -240,18 +388,22 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
             key={key}
             type="button"
             className={view === key ? primaryButton : quietButton}
-            onClick={() => setView(key)}
+            onClick={() => updateParams({ view: key })}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="grid gap-6 lg:grid-cols-[235px_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[245px_minmax(0,1fr)]">
         <aside
-          className={`${panel} h-fit overflow-hidden ${view !== 'workspace' ? 'hidden lg:block' : ''}`}
+          className={
+            panel +
+            ' h-fit overflow-hidden ' +
+            (view !== 'workspace' ? 'hidden lg:block' : '')
+          }
         >
-          <div className="border-b border-stone-100 px-4 py-4 dark:border-slate-800">
-            <h2 className="text-sm font-semibold">{t('Ученики')}</h2>
+          <div className="border-b border-stone-100 p-4 dark:border-slate-800">
+            <h2 className="text-sm font-semibold">{t('Мои ученики')}</h2>
             <div className="relative mt-3">
               <Search
                 size={15}
@@ -265,21 +417,38 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 onChange={(event) => setStudentSearch(event.target.value)}
               />
             </div>
+            <select
+              className={`${field} mt-2 py-2 text-sm`}
+              aria-label={t('Статус подключения')}
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="active">{t('Все активные')}</option>
+              <option value="local">{t('Без аккаунта')}</option>
+              <option value="invited">{t('Приглашённые')}</option>
+              <option value="connected">{t('Подключённые')}</option>
+              <option value="disconnected">{t('Связь отозвана')}</option>
+              <option value="archived">{t('В архиве')}</option>
+            </select>
           </div>
           <div className="max-h-[70vh] overflow-y-auto p-2">
-            {students.length ? (
-              students.map((student) => (
+            {filteredStudents.length ? (
+              filteredStudents.map((item) => (
                 <button
-                  key={student.id}
+                  key={item.id}
                   type="button"
                   aria-current={
-                    selected?.id === student.id ? 'true' : undefined
+                    selectedProfile?.id === item.id ? 'true' : undefined
                   }
-                  onClick={() => {
-                    setSelectedId(student.id);
-                    setView('workspace');
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-emerald-600 ${selected?.id === student.id ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100' : 'hover:bg-stone-50 dark:hover:bg-slate-800'}`}
+                  onClick={() =>
+                    updateParams({ view: 'workspace', student: item.id })
+                  }
+                  className={
+                    'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-emerald-600 ' +
+                    (selectedProfile?.id === item.id
+                      ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100'
+                      : 'hover:bg-stone-50 dark:hover:bg-slate-800')
+                  }
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                     <GraduationCap size={16} />
@@ -287,19 +456,19 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                   <span className="min-w-0">
                     <span
                       className="block truncate text-sm font-medium"
-                      title={student.name}
+                      title={item.name}
                     >
-                      {student.name}
+                      {item.name}
                     </span>
                     <span className="block text-xs text-stone-500 dark:text-slate-400">
-                      {student.level}
+                      {item.level} · {statusLabel(item)}
                     </span>
                   </span>
                 </button>
               ))
             ) : (
               <p className="px-3 py-4 text-sm text-stone-500 dark:text-slate-400">
-                {data.learners.length
+                {profiles.data.students.length
                   ? t('Ученики не найдены')
                   : t('Учеников пока нет.')}
               </p>
@@ -308,80 +477,329 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
         </aside>
         <div className="min-w-0 space-y-7">
           {view === 'workspace' &&
-            (selected ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                      {t('Выбранный ученик')}
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold tracking-tight">
-                      {selected.name}
-                    </h2>
-                    <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
-                      {selected.level} · {t('Верных ответов:')}{' '}
-                      {progressTotal(selected)}
-                    </p>
-                  </div>
-                  <Pill>
-                    {selected.role === 'child' ? t('Ребёнок') : t('Взрослый')}
-                  </Pill>
-                </div>
-                <section>
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="text-base font-semibold">
-                      {t('Учебные материалы')}
-                    </h2>
-                    <button
-                      type="button"
-                      className="text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
-                      onClick={() => setView('materials')}
-                    >
-                      {t('Все материалы')}
-                    </button>
-                  </div>
-                  {published.length ? (
-                    <div className={panel}>
-                      {published
-                        .slice(0, 6)
-                        .map((lesson) => materialRow(lesson, selected))}
+            (selectedProfile ? (
+              detail.isLoading ? (
+                <Loading />
+              ) : detail.error || !student ? (
+                <ErrorView message={detail.error?.message} />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                        {t('Карточка ученика')}
+                      </p>
+                      <h2 className="mt-1 text-xl font-semibold tracking-tight">
+                        {student.name}
+                      </h2>
+                      <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
+                        {student.level} · {statusLabel(student)}
+                      </p>
                     </div>
-                  ) : (
-                    <EmptyState title={t('Материалов пока нет')} />
+                    <div className="flex items-center gap-2">
+                      <Pill tone={statusTone(student)}>
+                        {statusLabel(student)}
+                      </Pill>
+                      <ActionMenu>
+                        <button type="button" onClick={() => setDrawer('edit')}>
+                          {t('Редактировать')}
+                        </button>
+                        {!student.archived &&
+                          student.status !== 'connected' && (
+                            <button
+                              type="button"
+                              onClick={() => void openInvitation(student)}
+                            >
+                              {t('Пригласить по ссылке')}
+                            </button>
+                          )}
+                        {student.status === 'connected' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmation({
+                                title: t('Отозвать связь?'),
+                                description: t(
+                                  'Преподаватель перестанет видеть прогресс и ответы этого аккаунта. Карточка и заметки сохранятся.',
+                                ),
+                                label: t('Отозвать связь'),
+                                action: () =>
+                                  studentAction.run(
+                                    '/teacher/students/' +
+                                      student.id +
+                                      '/connection/revoke',
+                                  ),
+                              })
+                            }
+                          >
+                            {t('Отозвать связь')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmation({
+                              title: student.archived
+                                ? t('Восстановить карточку?')
+                                : t('Архивировать карточку?'),
+                              description: student.archived
+                                ? t(
+                                    'Карточка снова появится в активном списке.',
+                                  )
+                                : t(
+                                    'Приглашения и связь будут отозваны. Карточка и заметки сохранятся.',
+                                  ),
+                              label: student.archived
+                                ? t('Восстановить')
+                                : t('Архивировать'),
+                              action: () =>
+                                studentAction.run(
+                                  '/teacher/students/' +
+                                    student.id +
+                                    '/archive',
+                                  { archived: !student.archived },
+                                  'PATCH',
+                                ),
+                            })
+                          }
+                        >
+                          {student.archived
+                            ? t('Восстановить')
+                            : t('Архивировать')}
+                        </button>
+                      </ActionMenu>
+                    </div>
+                  </div>
+                  {student.notes && (
+                    <div className={`${panel} px-4 py-3`}>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-slate-400">
+                        {t('Контекст для занятий')}
+                      </p>
+                      <p className="mt-2 whitespace-pre-line text-sm">
+                        {student.notes}
+                      </p>
+                    </div>
                   )}
-                </section>
-                <section>
-                  <h2 className="mb-3 text-base font-semibold">
-                    {t('Домашние задания')}
-                  </h2>
-                  {selectedAssignments.length ? (
-                    <div className={panel}>
-                      {selectedAssignments.map(assignmentRow)}
+                  <section>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h3 className="text-base font-semibold">
+                        {t('Заметки и история')}
+                      </h3>
                     </div>
+                    <div className={`${panel} p-4`}>
+                      {!student.archived && (
+                        <form
+                          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                            event.preventDefault();
+                            const form = event.currentTarget;
+                            const value = String(
+                              new FormData(form).get('text') || '',
+                            );
+                            void studentAction
+                              .run(`/teacher/students/${student.id}/notes`, {
+                                text: value,
+                              })
+                              .then((result) => {
+                                if (result) form.reset();
+                              });
+                          }}
+                          className="flex flex-col gap-2 sm:flex-row"
+                        >
+                          <input
+                            className={`${field} flex-1`}
+                            name="text"
+                            required
+                            maxLength={2000}
+                            aria-label={t('Новая заметка')}
+                            placeholder={t('Новая заметка')}
+                          />
+                          <button
+                            type="submit"
+                            className={quietButton}
+                            disabled={studentAction.busy}
+                          >
+                            {t('Добавить заметку')}
+                          </button>
+                        </form>
+                      )}
+                      {student.timeline.length ? (
+                        <div className="mt-3 divide-y divide-stone-100 dark:divide-slate-800">
+                          {student.timeline.map((note) => (
+                            <div key={note.id} className="py-3">
+                              <p className="whitespace-pre-line text-sm">
+                                {note.text}
+                              </p>
+                              <time
+                                dateTime={note.created_at}
+                                className="mt-1 block text-xs text-stone-500 dark:text-slate-400"
+                              >
+                                {new Date(note.created_at).toLocaleDateString()}
+                              </time>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-sm text-stone-500 dark:text-slate-400">
+                          {t('Заметок пока нет.')}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                  <section>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h3 className="text-base font-semibold">
+                        {t('Приглашения')}
+                      </h3>
+                      {!student.archived && student.status !== 'connected' && (
+                        <button
+                          type="button"
+                          className={quietButton}
+                          onClick={() => void openInvitation(student)}
+                          disabled={studentAction.busy}
+                        >
+                          <Link2 size={15} />
+                          {student.invitations.some(
+                            (item) => item.status === 'pending',
+                          )
+                            ? t('Открыть приглашение')
+                            : t('Создать ссылку')}
+                        </button>
+                      )}
+                    </div>
+                    {student.invitations.length ? (
+                      <div className={panel}>
+                        {student.invitations.map((item) => (
+                          <button
+                            type="button"
+                            key={item.id}
+                            onClick={() =>
+                              setInvitationModal({ student, invitation: item })
+                            }
+                            className="flex w-full flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3 text-left transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-emerald-600 last:border-b-0 dark:border-slate-800 dark:hover:bg-slate-800/50"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium">
+                                {t(
+                                  item.status === 'pending'
+                                    ? 'Ожидает подтверждения'
+                                    : item.status === 'accepted'
+                                      ? 'Принято'
+                                      : item.status === 'expired'
+                                        ? 'Истекло'
+                                        : 'Отозвано',
+                                )}
+                              </p>
+                              <p className="text-xs text-stone-500 dark:text-slate-400">
+                                {t('Действует до')}{' '}
+                                {new Date(item.expires_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <ChevronRight
+                              size={16}
+                              className="text-stone-400"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState
+                        title={t('Приглашений пока нет')}
+                        text={t(
+                          'Создайте ссылку и отправьте её ученику или родителю самостоятельно.',
+                        )}
+                      />
+                    )}
+                  </section>
+                  {learner ? (
+                    <>
+                      <section>
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <h3 className="text-base font-semibold">
+                            {t('Учебные материалы')}
+                          </h3>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
+                            onClick={() => updateParams({ view: 'materials' })}
+                          >
+                            {t('Все материалы')}
+                          </button>
+                        </div>
+                        {published.length ? (
+                          <div className={panel}>
+                            {published.slice(0, 5).map(materialRow)}
+                          </div>
+                        ) : (
+                          <EmptyState title={t('Материалов пока нет')} />
+                        )}
+                      </section>
+                      <section>
+                        <h3 className="mb-3 text-base font-semibold">
+                          {t('Домашние задания')}
+                        </h3>
+                        {assignments.length ? (
+                          <div className={panel}>
+                            {assignments.map(assignmentRow)}
+                          </div>
+                        ) : (
+                          <EmptyState
+                            title={t('Заданий пока нет.')}
+                            text={t(
+                              'Найдите материал выше и назначьте его ученику.',
+                            )}
+                          />
+                        )}
+                      </section>
+                    </>
                   ) : (
                     <EmptyState
-                      title={t('Заданий пока нет.')}
-                      text={t('Найдите материал выше и назначьте его ученику.')}
+                      title={t('Аккаунт не подключён')}
+                      text={t(
+                        'Карточка и заметки доступны сейчас. Материалы и домашние задания появятся после подтверждения связи.',
+                      )}
+                      action={
+                        !student.archived && student.status === 'local' ? (
+                          <button
+                            type="button"
+                            className={primaryButton}
+                            onClick={() => void openInvitation(student)}
+                          >
+                            {t('Пригласить по ссылке')}
+                          </button>
+                        ) : undefined
+                      }
                     />
                   )}
-                </section>
-              </>
+                </>
+              )
             ) : (
               <EmptyState
                 title={t('Учеников пока нет.')}
-                text={t('После подтверждения связи ученики появятся здесь.')}
+                text={t(
+                  'Создайте карточку без аккаунта или пригласите ученика по ссылке.',
+                )}
+                action={
+                  <button
+                    type="button"
+                    className={primaryButton}
+                    onClick={() => setDrawer('choose')}
+                  >
+                    {t('Добавить ученика')}
+                  </button>
+                }
               />
             ))}
           {view === 'materials' && (
             <section>
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-semibold">{t('Материалы')}</h2>
-                  <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
-                    {t('Доступные системные уроки для занятий.')}
-                  </p>
-                </div>
-                {selected && <Pill>{selected.name}</Pill>}
+              <div className="mb-4">
+                <h2 className="text-lg font-semibold">{t('Материалы')}</h2>
+                <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
+                  {learner
+                    ? t('Назначьте урок выбранному ученику.')
+                    : t(
+                        'Выберите подключённого ученика, чтобы назначить урок.',
+                      )}
+                </p>
               </div>
               <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
                 <div className="relative">
@@ -409,9 +827,7 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 </select>
               </div>
               {materials.length ? (
-                <div className={panel}>
-                  {materials.map((lesson) => materialRow(lesson, selected))}
-                </div>
+                <div className={panel}>{materials.map(materialRow)}</div>
               ) : (
                 <EmptyState title={t('Материалы не найдены')} />
               )}
@@ -456,6 +872,93 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
           )}
         </div>
       </div>
+      {drawer && (
+        <Drawer
+          title={t(
+            drawer === 'choose'
+              ? 'Добавить ученика'
+              : drawer === 'edit'
+                ? 'Редактировать карточку'
+                : drawer === 'create-invite'
+                  ? 'Пригласить ученика'
+                  : 'Создать карточку ученика',
+          )}
+          onClose={() => setDrawer(null)}
+        >
+          <Message error={studentAction.problem} />
+          {drawer === 'choose' ? (
+            <div className="grid gap-3">
+              <button
+                type="button"
+                onClick={() => setDrawer('create')}
+                className={
+                  panel +
+                  ' flex items-start gap-4 p-4 text-left transition hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-emerald-600'
+                }
+              >
+                <GraduationCap className="mt-0.5 text-emerald-700" size={22} />
+                <span>
+                  <strong className="block text-sm">
+                    {t('Создать карточку без аккаунта')}
+                  </strong>
+                  <span className="mt-1 block text-sm text-stone-500 dark:text-slate-400">
+                    {t('Имя, уровень и заметки доступны только вам.')}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawer('create-invite')}
+                className={
+                  panel +
+                  ' flex items-start gap-4 p-4 text-left transition hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-emerald-600'
+                }
+              >
+                <UserRoundPlus className="mt-0.5 text-emerald-700" size={22} />
+                <span>
+                  <strong className="block text-sm">
+                    {t('Пригласить ученика по ссылке')}
+                  </strong>
+                  <span className="mt-1 block text-sm text-stone-500 dark:text-slate-400">
+                    {t(
+                      'Создадим карточку и ссылку. Ученик или родитель подтвердит связь.',
+                    )}
+                  </span>
+                </span>
+              </button>
+            </div>
+          ) : (
+            <StudentForm
+              student={drawer === 'edit' ? student || undefined : undefined}
+              busy={studentAction.busy}
+              onSubmit={(values) => void saveStudent(values)}
+            />
+          )}
+        </Drawer>
+      )}
+      {invitationModal && (
+        <InvitationDialog
+          student={invitationModal.student}
+          invitation={invitationModal.invitation}
+          busy={studentAction.busy}
+          error={studentAction.problem}
+          onClose={() => setInvitationModal(null)}
+          onReissue={reissueInvitation}
+          onRevoke={revokeInvitation}
+        />
+      )}
+      {confirmation && (
+        <ConfirmDialog
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={confirmation.label}
+          onClose={() => setConfirmation(null)}
+          onConfirm={() => {
+            void confirmation.action();
+            setConfirmation(null);
+          }}
+        />
+      )}
     </div>
   );
 }
