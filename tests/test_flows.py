@@ -338,3 +338,66 @@ def test_student_card_invitation_api_requires_confirmation_and_isolates_tutors()
             "csrf": csrf(family),
         }).status_code == 200
         assert teacher.get(f"/api/v1/teacher/students/{profile_id}").json()["status"] == "disconnected"
+
+
+def test_email_free_provisioning_activation_and_invited_registration():
+    with TestClient(app) as teacher, TestClient(app) as student, TestClient(app) as invited:
+        login(teacher, "teacher@example.com", "teacher-password-123")
+        created = teacher.post("/api/v1/teacher/students", json={
+            "csrf": csrf(teacher), "name": "Private student", "level": "A1", "notes": "First meeting",
+        })
+        profile_id = created.json()["student"]["id"]
+        issued = teacher.post(f"/api/v1/teacher/students/{profile_id}/provision", json={
+            "csrf": csrf(teacher), "username": "private_student",
+        })
+        assert issued.status_code == 200, issued.text
+        temporary = issued.json()["temporary_password"]
+        assert teacher.get(f"/api/v1/teacher/students/{profile_id}").json()["status"] == "pending_activation"
+        login(student, "private_student", temporary)
+        assert student.get("/api/v1/session").json()["user"]["must_change_password"]
+        assert student.get("/api/v1/dashboard").status_code == 403
+        assert student.get("/api/v1/account/activation").json()["profile_id"] == profile_id
+        activated = student.post("/api/v1/account/activate", json={
+            "csrf": csrf(student), "password": "new-student-password-123",
+            "confirm_connection": True,
+        })
+        assert activated.status_code == 200, activated.text
+        assert len(activated.json()["recovery_codes"]) == 8
+        assert student.get("/api/v1/dashboard").status_code == 200
+        assert teacher.get(f"/api/v1/teacher/students/{profile_id}").json()["status"] == "connected"
+        assert teacher.post(f"/api/v1/teacher/students/{profile_id}/temporary-password", json={
+            "csrf": csrf(teacher),
+        }).status_code == 403
+
+        code = activated.json()["recovery_codes"][0]
+        recovered = invited.post("/api/v1/password-reset/code", json={
+            "csrf": csrf(invited), "username": "private_student", "code": code,
+            "password": "recovered-student-password-123",
+        })
+        assert recovered.status_code == 200, recovered.text
+        assert invited.post("/api/v1/password-reset/code", json={
+            "csrf": csrf(invited), "username": "private_student", "code": code,
+            "password": "another-student-password-123",
+        }).status_code == 400
+
+        second = teacher.post("/api/v1/teacher/students", json={
+            "csrf": csrf(teacher), "name": "Self registering", "level": "A2", "notes": "Keep this card",
+        }).json()["student"]["id"]
+        token = teacher.post(f"/api/v1/teacher/students/{second}/invitations", json={
+            "csrf": csrf(teacher),
+        }).json()["invitation"]["token"]
+        registered = invited.post(f"/api/v1/invitations/{token}/register", json={
+            "csrf": csrf(invited), "name": "New learner", "username": "new_learner",
+            "password": "learner-password-123", "email": None,
+            "confirm_connection": True,
+        })
+        assert registered.status_code == 200, registered.text
+        assert registered.json()["profile_id"] == second
+        assert registered.json()["user"]["username"] == "new_learner"
+        assert registered.json()["recovery_codes"]
+        assert teacher.get(f"/api/v1/teacher/students/{second}").json()["status"] == "connected"
+        assert invited.post(f"/api/v1/invitations/{token}/register", json={
+            "csrf": csrf(invited), "name": "Duplicate", "username": "another_learner",
+            "password": "learner-password-123", "email": None,
+            "confirm_connection": True,
+        }).status_code == 404

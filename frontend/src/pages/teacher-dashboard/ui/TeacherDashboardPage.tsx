@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   GraduationCap,
+  KeyRound,
   Link2,
   Plus,
   Search,
@@ -24,6 +25,9 @@ import type {
 import type { TeacherData } from '@/entities/teacher';
 import {
   InvitationDialog,
+  ProvisionStudentForm,
+  type ProvisionValues,
+  StudentCredentialsDialog,
   StudentForm,
   useStudentAction,
 } from '@/features/student-management';
@@ -44,11 +48,19 @@ import {
   panel,
   primaryButton,
   quietButton,
+  Select,
   WorkspaceHeading,
 } from '@/shared/ui';
 
 type View = 'workspace' | 'materials' | 'assignments';
-type DrawerMode = 'choose' | 'create' | 'create-invite' | 'edit' | null;
+type DrawerMode =
+  | 'choose'
+  | 'create'
+  | 'create-invite'
+  | 'create-access'
+  | 'provision'
+  | 'edit'
+  | null;
 type Confirmation = {
   title: string;
   description: string;
@@ -89,6 +101,13 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
     student: StudentProfile;
     invitation: StudentInvitation;
   } | null>(null);
+  const [credentials, setCredentials] = useState<{
+    username: string;
+    temporary_password: string;
+  } | null>(null);
+  const [provisionTarget, setProvisionTarget] = useState<StudentProfile | null>(
+    null,
+  );
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [studentSearch, setStudentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
@@ -137,15 +156,19 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
       ? t('В архиве')
       : item.status === 'connected'
         ? t('Подключён')
-        : item.status === 'invited'
-          ? t('Приглашён')
-          : item.status === 'disconnected'
-            ? t('Связь отозвана')
-            : t('Без аккаунта');
+        : item.status === 'pending_activation'
+          ? t('Ожидает активации')
+          : item.status === 'invited'
+            ? t('Приглашён')
+            : item.status === 'disconnected'
+              ? t('Связь отозвана')
+              : t('Без аккаунта');
   const statusTone = (item: StudentProfile): 'green' | 'orange' | 'gray' =>
     item.status === 'connected' && !item.archived
       ? 'green'
-      : item.status === 'disconnected' || item.status === 'invited'
+      : item.status === 'disconnected' ||
+          item.status === 'invited' ||
+          item.status === 'pending_activation'
         ? 'orange'
         : 'gray';
 
@@ -180,6 +203,42 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
         });
     }
     setDrawer(null);
+  }
+
+  async function provisionStudent(values: ProvisionValues) {
+    let target: StudentProfile | null = provisionTarget || student;
+    if (drawer === 'create-access') {
+      const created = await studentAction.run<{ student: StudentProfile }>(
+        '/teacher/students',
+        { name: values.name, level: values.level, notes: values.notes },
+      );
+      if (!created) return;
+      updateParams({ view: 'workspace', student: created.student.id });
+      target = created.student;
+      setProvisionTarget(created.student);
+    }
+    if (!target) return;
+    const result = await studentAction.run<{
+      username: string;
+      temporary_password: string;
+    }>(`/teacher/students/${target.id}/provision`, {
+      username: values.username,
+    });
+    if (result) {
+      setDrawer(null);
+      setProvisionTarget(null);
+      setCredentials(result);
+    } else if (drawer === 'create-access') {
+      setDrawer('provision');
+    }
+  }
+
+  async function resetTemporaryPassword(profileId: number) {
+    const result = await studentAction.run<{
+      username: string;
+      temporary_password: string;
+    }>(`/teacher/students/${profileId}/temporary-password`);
+    if (result) setCredentials(result);
   }
 
   async function openInvitation(profile: StudentDetail) {
@@ -417,19 +476,41 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 onChange={(event) => setStudentSearch(event.target.value)}
               />
             </div>
-            <select
-              className={`${field} mt-2 py-2 text-sm`}
-              aria-label={t('Статус подключения')}
+            <Select
+              className="mt-2 py-2 text-sm"
+              ariaLabel={t('Статус подключения')}
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option value="active">{t('Все активные')}</option>
-              <option value="local">{t('Без аккаунта')}</option>
-              <option value="invited">{t('Приглашённые')}</option>
-              <option value="connected">{t('Подключённые')}</option>
-              <option value="disconnected">{t('Связь отозвана')}</option>
-              <option value="archived">{t('В архиве')}</option>
-            </select>
+              onValueChange={setStatusFilter}
+              options={[
+                {
+                  value: 'active',
+                  label: t('Все активные'),
+                  indicator: 'green',
+                },
+                { value: 'local', label: t('Без аккаунта'), indicator: 'gray' },
+                {
+                  value: 'invited',
+                  label: t('Приглашённые'),
+                  indicator: 'blue',
+                },
+                {
+                  value: 'pending_activation',
+                  label: t('Ожидают активации'),
+                  indicator: 'amber',
+                },
+                {
+                  value: 'connected',
+                  label: t('Подключённые'),
+                  indicator: 'green',
+                },
+                {
+                  value: 'disconnected',
+                  label: t('Связь отозвана'),
+                  indicator: 'red',
+                },
+                { value: 'archived', label: t('В архиве'), indicator: 'gray' },
+              ]}
+            />
           </div>
           <div className="max-h-[70vh] overflow-y-auto p-2">
             {filteredStudents.length ? (
@@ -495,6 +576,11 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                       <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
                         {student.level} · {statusLabel(student)}
                       </p>
+                      {student.account_username && (
+                        <p className="mt-1 text-xs text-stone-500 dark:text-slate-400">
+                          {t('Логин')}: {student.account_username}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <Pill tone={statusTone(student)}>
@@ -504,8 +590,38 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                         <button type="button" onClick={() => setDrawer('edit')}>
                           {t('Редактировать')}
                         </button>
+                        {!student.archived && student.account_id === null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProvisionTarget(student);
+                              setDrawer('provision');
+                            }}
+                          >
+                            {t('Выдать доступ')}
+                          </button>
+                        )}
+                        {student.status === 'pending_activation' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmation({
+                                title: t('Выдать новый временный пароль?'),
+                                description: t(
+                                  'Прежний временный пароль перестанет работать. Новые данные будут показаны один раз.',
+                                ),
+                                label: t('Выдать новый пароль'),
+                                action: () =>
+                                  resetTemporaryPassword(student.id),
+                              })
+                            }
+                          >
+                            {t('Новый временный пароль')}
+                          </button>
+                        )}
                         {!student.archived &&
-                          student.status !== 'connected' && (
+                          student.status !== 'connected' &&
+                          student.status !== 'pending_activation' && (
                             <button
                               type="button"
                               onClick={() => void openInvitation(student)}
@@ -650,21 +766,23 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                       <h3 className="text-base font-semibold">
                         {t('Приглашения')}
                       </h3>
-                      {!student.archived && student.status !== 'connected' && (
-                        <button
-                          type="button"
-                          className={quietButton}
-                          onClick={() => void openInvitation(student)}
-                          disabled={studentAction.busy}
-                        >
-                          <Link2 size={15} />
-                          {student.invitations.some(
-                            (item) => item.status === 'pending',
-                          )
-                            ? t('Открыть приглашение')
-                            : t('Создать ссылку')}
-                        </button>
-                      )}
+                      {!student.archived &&
+                        student.status !== 'connected' &&
+                        student.status !== 'pending_activation' && (
+                          <button
+                            type="button"
+                            className={quietButton}
+                            onClick={() => void openInvitation(student)}
+                            disabled={studentAction.busy}
+                          >
+                            <Link2 size={15} />
+                            {student.invitations.some(
+                              (item) => item.status === 'pending',
+                            )
+                              ? t('Открыть приглашение')
+                              : t('Создать ссылку')}
+                          </button>
+                        )}
                     </div>
                     {student.invitations.length ? (
                       <div className={panel}>
@@ -815,16 +933,16 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                     onChange={(event) => setMaterialSearch(event.target.value)}
                   />
                 </div>
-                <select
-                  className={field}
-                  aria-label={t('Уровень')}
+                <Select
+                  ariaLabel={t('Уровень')}
                   value={level}
-                  onChange={(event) => setLevel(event.target.value)}
-                >
-                  <option value="all">{t('Все уровни')}</option>
-                  <option>A1</option>
-                  <option>A2</option>
-                </select>
+                  onValueChange={setLevel}
+                  options={[
+                    { value: 'all', label: t('Все уровни') },
+                    { value: 'A1', label: 'A1' },
+                    { value: 'A2', label: 'A2' },
+                  ]}
+                />
               </div>
               {materials.length ? (
                 <div className={panel}>{materials.map(materialRow)}</div>
@@ -879,9 +997,11 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
               ? 'Добавить ученика'
               : drawer === 'edit'
                 ? 'Редактировать карточку'
-                : drawer === 'create-invite'
-                  ? 'Пригласить ученика'
-                  : 'Создать карточку ученика',
+                : drawer === 'provision' || drawer === 'create-access'
+                  ? 'Выдать доступ ученику'
+                  : drawer === 'create-invite'
+                    ? 'Пригласить ученика'
+                    : 'Создать карточку ученика',
           )}
           onClose={() => setDrawer(null)}
         >
@@ -908,6 +1028,26 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
               </button>
               <button
                 type="button"
+                onClick={() => setDrawer('create-access')}
+                className={
+                  panel +
+                  ' flex items-start gap-4 p-4 text-left transition hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-emerald-600'
+                }
+              >
+                <KeyRound className="mt-0.5 text-emerald-700" size={22} />
+                <span>
+                  <strong className="block text-sm">
+                    {t('Создать аккаунт и выдать доступ')}
+                  </strong>
+                  <span className="mt-1 block text-sm text-stone-500 dark:text-slate-400">
+                    {t(
+                      'Логин и временный пароль. Ученик подтвердит связь при первом входе.',
+                    )}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setDrawer('create-invite')}
                 className={
                   panel +
@@ -927,6 +1067,16 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                 </span>
               </button>
             </div>
+          ) : drawer === 'provision' || drawer === 'create-access' ? (
+            <ProvisionStudentForm
+              student={
+                drawer === 'provision'
+                  ? provisionTarget || student || undefined
+                  : undefined
+              }
+              busy={studentAction.busy}
+              onSubmit={(values) => void provisionStudent(values)}
+            />
           ) : (
             <StudentForm
               student={drawer === 'edit' ? student || undefined : undefined}
@@ -945,6 +1095,13 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
           onClose={() => setInvitationModal(null)}
           onReissue={reissueInvitation}
           onRevoke={revokeInvitation}
+        />
+      )}
+      {credentials && (
+        <StudentCredentialsDialog
+          username={credentials.username}
+          temporaryPassword={credentials.temporary_password}
+          onClose={() => setCredentials(null)}
         />
       )}
       {confirmation && (

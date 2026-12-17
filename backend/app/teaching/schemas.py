@@ -30,6 +30,23 @@ class AcceptInvitationBody(CsrfBody):
     child_id: int | None = None
 
 
+class ProvisionStudentBody(CsrfBody):
+    username: str
+
+
+class RegisterInvitedStudentBody(CsrfBody):
+    name: str
+    username: str
+    password: str
+    email: str | None = None
+    confirm_connection: bool
+
+
+class ActivateStudentBody(CsrfBody):
+    password: str
+    confirm_connection: bool
+
+
 class SignupBody(CsrfBody):
     open: bool
 

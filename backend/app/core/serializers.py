@@ -12,6 +12,7 @@ def public_user(user: User | None) -> dict | None:
         "is_blocked": user.is_blocked,
         "level": user.level,
         "username": user.username,
+        "must_change_password": user.must_change_password,
     }
 
 

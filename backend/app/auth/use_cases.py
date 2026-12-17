@@ -83,3 +83,19 @@ class IdentityService:
         self.repo.change_password(reset.user_id, self.hasher.hash(password))
         self.repo.use_reset(reset.id)
         self.repo.commit()
+
+    def recover_with_code(
+        self, username: str, code: str, new_password: str
+    ) -> None:
+        if len(new_password) < 10:
+            raise InvalidInput("password_too_short")
+        user = self.repo.user_by_username(username.strip().lower())
+        code_hash = hashlib.sha256(code.strip().encode()).hexdigest()
+        if (
+            not user or user.is_blocked or user.email is not None
+            or user.must_change_password
+            or not self.repo.consume_recovery_code(user.id, code_hash)
+        ):
+            raise InvalidInput("invalid_recovery_code")
+        self.repo.change_password(user.id, self.hasher.hash(new_password))
+        self.repo.commit()

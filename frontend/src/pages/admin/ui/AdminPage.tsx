@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Settings2 } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { AdminAuditEvent, AdminLesson, AdminUser } from '@/entities/admin';
 import type { Session } from '@/entities/session';
 import { useAdminAction } from '@/features/admin-management';
@@ -14,19 +14,20 @@ import {
   Drawer,
   EmptyState,
   ErrorView,
+  field,
   Label,
   Loading,
   Message,
   Pill,
-  WorkspaceHeading,
-  field,
   panel,
   primaryButton,
   quietButton,
+  Select,
   table,
   tableWrap,
   td,
   th,
+  WorkspaceHeading,
 } from '@/shared/ui';
 
 type Section =
@@ -456,36 +457,40 @@ export function AdminPage({ session }: { session: Session }) {
               value={materialSearch}
               onChange={(event) => setMaterialSearch(event.target.value)}
             />
-            <select
-              className={field}
-              aria-label={t('Статус')}
+            <Select
+              ariaLabel={t('Статус')}
               value={materialStatus}
-              onChange={(event) => setMaterialStatus(event.target.value)}
-            >
-              <option value="all">{t('Все статусы')}</option>
-              <option value="published">{t('Опубликован')}</option>
-              <option value="draft">{t('Черновик')}</option>
-              <option value="archived">{t('Архив')}</option>
-            </select>
-            <select
-              className={field}
-              aria-label={t('Уровень')}
+              onValueChange={setMaterialStatus}
+              options={[
+                { value: 'all', label: t('Все статусы'), indicator: 'gray' },
+                {
+                  value: 'published',
+                  label: t('Опубликован'),
+                  indicator: 'green',
+                },
+                { value: 'draft', label: t('Черновик'), indicator: 'amber' },
+                { value: 'archived', label: t('Архив'), indicator: 'gray' },
+              ]}
+            />
+            <Select
+              ariaLabel={t('Уровень')}
               value={materialLevel}
-              onChange={(event) => setMaterialLevel(event.target.value)}
-            >
-              <option value="all">{t('Все уровни')}</option>
-              <option>A1</option>
-              <option>A2</option>
-            </select>
-            <select
-              className={field}
-              aria-label={t('Сортировка')}
+              onValueChange={setMaterialLevel}
+              options={[
+                { value: 'all', label: t('Все уровни') },
+                { value: 'A1', label: 'A1' },
+                { value: 'A2', label: 'A2' },
+              ]}
+            />
+            <Select
+              ariaLabel={t('Сортировка')}
               value={materialOrder}
-              onChange={(event) => setMaterialOrder(event.target.value)}
-            >
-              <option value="position">{t('По порядку')}</option>
-              <option value="title">{t('По названию')}</option>
-            </select>
+              onValueChange={setMaterialOrder}
+              options={[
+                { value: 'position', label: t('По порядку') },
+                { value: 'title', label: t('По названию') },
+              ]}
+            />
           </div>
           {lessons.isLoading ? (
             <Loading />
@@ -814,9 +819,9 @@ export function AdminPage({ session }: { session: Session }) {
                 />
               </Label>
               <Label title={t('Роль')}>
-                <select
-                  className={field}
+                <Select
                   name="role"
+                  ariaLabel={t('Роль')}
                   defaultValue={
                     drawer.kind === 'edit-user' ? drawer.user.role : 'adult'
                   }
@@ -824,14 +829,15 @@ export function AdminPage({ session }: { session: Session }) {
                     drawer.kind === 'edit-user' &&
                     (drawer.user.is_superuser || drawer.user.role === 'child')
                   }
-                >
-                  <option value="adult">{t('Взрослый')}</option>
-                  <option value="parent">{t('Родитель')}</option>
-                  {drawer.kind === 'edit-user' && (
-                    <option value="child">{t('Ребёнок')}</option>
-                  )}
-                  <option value="teacher">{t('Преподаватель')}</option>
-                </select>
+                  options={[
+                    { value: 'adult', label: t('Взрослый') },
+                    { value: 'parent', label: t('Родитель') },
+                    ...(drawer.kind === 'edit-user'
+                      ? [{ value: 'child', label: t('Ребёнок') }]
+                      : []),
+                    { value: 'teacher', label: t('Преподаватель') },
+                  ]}
+                />
               </Label>
               {drawer.kind === 'create-user' && (
                 <Label title={t('Пароль')}>

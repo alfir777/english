@@ -22,12 +22,18 @@ def get_mailer() -> ResetEmailSender:
     return SmtpResetEmailSender(get_settings())
 
 
-def current_user(
+def session_user(
     request: Request, identity: IdentityService = Depends(get_identity)
 ) -> User | None:
     return identity.current_user(
         request.session.get("user_id"), request.session.get("auth_version")
     )
+
+
+def current_user(user: User | None = Depends(session_user)) -> User | None:
+    if user and user.must_change_password:
+        raise Forbidden("password_change_required")
+    return user
 
 
 def csrf_token(request: Request) -> str:

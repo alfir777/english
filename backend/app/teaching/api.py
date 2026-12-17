@@ -1,15 +1,19 @@
 from fastapi import APIRouter, Depends, Request
 
-from app.auth.dependencies import check_csrf, current_user
+from app.auth.api import establish_session
+from app.auth.dependencies import check_csrf, current_user, session_user
 from app.core.entities import User
 from app.core.schemas import CsrfBody
 from app.http import localized_response
 from app.teaching.dependencies import get_student_service, get_teacher
 from app.teaching.schemas import (
     AcceptInvitationBody,
+    ActivateStudentBody,
     ArchiveStudentBody,
     AssignBody,
     FeedbackBody,
+    ProvisionStudentBody,
+    RegisterInvitedStudentBody,
     StudentNoteBody,
     StudentProfileBody,
 )
@@ -19,6 +23,7 @@ from app.teaching.use_cases import TeacherService
 router = APIRouter(prefix="/teacher")
 invitations_router = APIRouter(prefix="/invitations")
 connections_router = APIRouter(prefix="/connections")
+account_router = APIRouter(prefix="/account")
 
 
 @router.get("")
@@ -80,6 +85,28 @@ def student_detail(
     user: User | None = Depends(current_user),
 ):
     return service.detail(user, profile_id)
+
+
+@router.post("/students/{profile_id}/provision")
+def provision_student(
+    request: Request, profile_id: int, body: ProvisionStudentBody,
+    service: StudentService = Depends(get_student_service),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    result = service.provision(user, profile_id, body.username)
+    return localized_response(request, "student_access_issued", result)
+
+
+@router.post("/students/{profile_id}/temporary-password")
+def reset_pending_password(
+    request: Request, profile_id: int, body: CsrfBody,
+    service: StudentService = Depends(get_student_service),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    result = service.reset_pending_password(user, profile_id)
+    return localized_response(request, "student_access_issued", result)
 
 
 @router.patch("/students/{profile_id}")
@@ -176,6 +203,45 @@ def accept_invitation(
     check_csrf(request, body.csrf)
     result = service.accept(user, token, body.child_id)
     return localized_response(request, "changes_saved", result)
+
+
+@invitations_router.post("/{token}/register")
+def register_invited_student(
+    request: Request, token: str, body: RegisterInvitedStudentBody,
+    service: StudentService = Depends(get_student_service),
+):
+    check_csrf(request, body.csrf)
+    result = service.register_invited(
+        token, body.name, body.username, body.password,
+        body.email, body.confirm_connection,
+    )
+    return {
+        **establish_session(request, result["user"]),
+        "profile_id": result["profile_id"],
+        "recovery_codes": result["recovery_codes"],
+    }
+
+
+@account_router.get("/activation")
+def activation_context(
+    service: StudentService = Depends(get_student_service),
+    user: User | None = Depends(session_user),
+):
+    return service.activation_context(user)
+
+
+@account_router.post("/activate")
+def activate_student(
+    request: Request, body: ActivateStudentBody,
+    service: StudentService = Depends(get_student_service),
+    user: User | None = Depends(session_user),
+):
+    check_csrf(request, body.csrf)
+    result = service.activate(user, body.password, body.confirm_connection)
+    return {
+        **establish_session(request, result["user"]),
+        "recovery_codes": result["recovery_codes"],
+    }
 
 
 @connections_router.get("")

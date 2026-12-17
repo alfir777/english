@@ -1,8 +1,8 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.auth.models import PasswordResetModel, Setting, UserModel
+from app.auth.models import PasswordResetModel, RecoveryCodeModel, Setting, UserModel
 from app.core.entities import PasswordReset, User
 
 
@@ -21,6 +21,8 @@ def user_value(item: UserModel | None) -> User | None:
         parent_id=item.parent_id,
         level=item.level,
         auth_version=item.auth_version,
+        must_change_password=item.must_change_password,
+        provisioned_by_tutor_id=item.provisioned_by_tutor_id,
     )
 
 
@@ -56,6 +58,8 @@ class AuthRepositoryMixin:
         password_hash: str,
         parent_id: int | None = None,
         is_superuser: bool = False,
+        must_change_password: bool = False,
+        provisioned_by_tutor_id: int | None = None,
     ) -> User:
         item = UserModel(
             email=email,
@@ -65,6 +69,8 @@ class AuthRepositoryMixin:
             password_hash=password_hash,
             parent_id=parent_id,
             is_superuser=is_superuser,
+            must_change_password=must_change_password,
+            provisioned_by_tutor_id=provisioned_by_tutor_id,
         )
         self.db.add(item)
         self.db.flush()
@@ -74,6 +80,27 @@ class AuthRepositoryMixin:
         item = self.db.get(UserModel, user_id)
         item.password_hash = password_hash
         item.auth_version += 1
+
+    def complete_first_login(self, user_id: int, password_hash: str) -> None:
+        item = self.db.get(UserModel, user_id)
+        item.password_hash = password_hash
+        item.must_change_password = False
+        item.auth_version += 1
+
+    def create_recovery_codes(self, user_id: int, hashes: list[str]) -> None:
+        self.db.add_all(RecoveryCodeModel(user_id=user_id, code_hash=value) for value in hashes)
+
+    def consume_recovery_code(self, user_id: int, code_hash: str) -> bool:
+        result = self.db.execute(
+            update(RecoveryCodeModel)
+            .where(
+                RecoveryCodeModel.user_id == user_id,
+                RecoveryCodeModel.code_hash == code_hash,
+                RecoveryCodeModel.used.is_(False),
+            )
+            .values(used=True)
+        )
+        return result.rowcount == 1
 
     def signup_setting(self) -> bool:
         item = self.db.get(Setting, "signup_open")

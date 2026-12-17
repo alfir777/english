@@ -1,11 +1,15 @@
 """Student cards and invitation scenarios."""
 
+import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from app.auth.services import student_account_fields
 from app.core.entities import User
 from app.core.errors import Forbidden, InvalidInput, NotFound, Unauthenticated
+from app.core.ports import PasswordHasher
 from app.core.rules import require_role
+from app.core.security import hasher as default_hasher
 from app.core.serializers import public_user
 from app.core.time import as_utc
 
@@ -30,8 +34,16 @@ def invitation_data(item: StudentInvitation) -> dict:
 
 
 class StudentService:
-    def __init__(self, repo: TeachingRepository):
+    def __init__(self, repo: TeachingRepository, hasher: PasswordHasher = default_hasher):
         self.repo = repo
+        self.hasher = hasher
+
+    def _recovery_codes(self, user_id: int) -> list[str]:
+        codes = [secrets.token_urlsafe(15) for _ in range(8)]
+        self.repo.create_recovery_codes(
+            user_id, [hashlib.sha256(code.encode()).hexdigest() for code in codes]
+        )
+        return codes
 
     def _owned(self, teacher: User | None, profile_id: int) -> StudentProfile:
         teacher = require_role(teacher, "teacher")
@@ -41,6 +53,10 @@ class StudentService:
         return profile
 
     def _status(self, profile: StudentProfile) -> str:
+        if profile.account_id is not None:
+            account = self.repo.user(profile.account_id)
+            if account and account.must_change_password:
+                return "pending_activation"
         if profile.account_id is not None and self.repo.active_link(
             profile.tutor_id, profile.account_id
         ):
@@ -57,6 +73,10 @@ class StudentService:
         return {
             "id": profile.id, "name": profile.name, "level": profile.level,
             "notes": profile.notes, "account_id": profile.account_id,
+            "account_username": (
+                self.repo.user(profile.account_id).username
+                if profile.account_id is not None else None
+            ),
             "status": self._status(profile), "archived": profile.archived,
             "created_at": profile.created_at.isoformat(),
         }
@@ -99,6 +119,114 @@ class StudentService:
         profile = self.repo.create_student_profile(teacher.id, name, level, notes)
         self.repo.commit()
         return self._data(profile)
+
+    def provision(self, teacher: User | None, profile_id: int, username: str) -> dict:
+        profile = self._owned(teacher, profile_id)
+        if profile.archived:
+            raise Forbidden("student_profile_archived")
+        if profile.account_id is not None:
+            raise InvalidInput("student_account_exists")
+        temporary_password = secrets.token_urlsafe(18)
+        name, username, _ = student_account_fields(
+            profile.name, username, temporary_password
+        )
+        if self.repo.user_by_username(username):
+            raise InvalidInput("username_taken")
+        account = self.repo.create_user(
+            name=name, username=username, role="adult",
+            password_hash=self.hasher.hash(temporary_password),
+            must_change_password=True, provisioned_by_tutor_id=profile.tutor_id,
+        )
+        self.repo.revoke_pending_invitations(profile.id)
+        if not self.repo.claim_student_profile(profile.id, account.id):
+            raise InvalidInput("student_account_exists")
+        self.repo.commit()
+        return {
+            "profile_id": profile.id, "username": username,
+            "temporary_password": temporary_password,
+        }
+
+    def reset_pending_password(self, teacher: User | None, profile_id: int) -> dict:
+        profile = self._owned(teacher, profile_id)
+        if profile.archived:
+            raise Forbidden("student_profile_archived")
+        account = self.repo.user(profile.account_id) if profile.account_id else None
+        if (
+            not account or not account.must_change_password
+            or account.provisioned_by_tutor_id != profile.tutor_id
+        ):
+            raise Forbidden("pending_password_reset_forbidden")
+        temporary_password = secrets.token_urlsafe(18)
+        self.repo.change_password(account.id, self.hasher.hash(temporary_password))
+        self.repo.commit()
+        return {"username": account.username, "temporary_password": temporary_password}
+
+    def activation_context(self, actor: User | None) -> dict:
+        if not actor or not actor.must_change_password or actor.role != "adult":
+            raise Forbidden("activation_not_required")
+        if actor.provisioned_by_tutor_id is None:
+            raise Forbidden("activation_not_required")
+        profile = self.repo.student_profile_by_account(
+            actor.provisioned_by_tutor_id, actor.id
+        )
+        if not profile or profile.archived:
+            raise Forbidden("student_profile_archived")
+        teacher = self.repo.user(profile.tutor_id)
+        return {
+            "profile_id": profile.id, "student_name": profile.name,
+            "teacher_name": teacher.name,
+        }
+
+    def activate(
+        self, actor: User | None, new_password: str, consent: bool
+    ) -> dict:
+        context = self.activation_context(actor)
+        if (
+            not consent or len(new_password) < 10
+            or self.hasher.verify(new_password, actor.password_hash)
+        ):
+            raise InvalidInput("invalid_activation")
+        self.repo.complete_first_login(actor.id, self.hasher.hash(new_password))
+        self.repo.activate_link(actor.provisioned_by_tutor_id, actor.id, actor.id)
+        codes = self._recovery_codes(actor.id) if actor.email is None else []
+        self.repo.commit()
+        return {"user": self.repo.user(actor.id), "recovery_codes": codes, **context}
+
+    def register_invited(
+        self, token: str, name: str, username: str,
+        password: str, email: str | None, consent: bool,
+    ) -> dict:
+        preview = self.invitation_preview(token)
+        if preview["status"] != "pending":
+            raise NotFound("invitation_not_found")
+        invitation = self.repo.invitation_by_token(token)
+        profile = self.repo.student_profile(invitation.profile_id)
+        if profile.account_id is not None:
+            raise InvalidInput("student_account_exists")
+        if not consent:
+            raise InvalidInput("connection_confirmation_required")
+        name, username, email = student_account_fields(name, username, password, email)
+        if self.repo.user_by_username(username):
+            raise InvalidInput("username_taken")
+        if email and self.repo.user_by_email(email):
+            raise InvalidInput("email_taken")
+        account = self.repo.create_user(
+            name=name, username=username, email=email, role="adult",
+            password_hash=self.hasher.hash(password),
+        )
+        if not self.repo.consume_invitation(
+            invitation.id, account.id, datetime.now(timezone.utc)
+        ):
+            raise NotFound("invitation_not_found")
+        if not self.repo.claim_student_profile(profile.id, account.id):
+            raise InvalidInput("student_account_exists")
+        self.repo.activate_link(profile.tutor_id, account.id, account.id)
+        codes = self._recovery_codes(account.id) if email is None else []
+        self.repo.commit()
+        return {
+            "user": account, "profile_id": profile.id,
+            "recovery_codes": codes,
+        }
 
     def edit(
         self, teacher: User | None, profile_id: int,
@@ -145,6 +273,8 @@ class StudentService:
             raise Forbidden("student_profile_archived")
         if self._status(profile) == "connected":
             raise InvalidInput("student_already_connected")
+        if self._status(profile) == "pending_activation":
+            raise InvalidInput("student_pending_activation")
         active = next(
             (
                 item for item in self.repo.student_invitations(profile.id)

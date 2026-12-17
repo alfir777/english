@@ -1,6 +1,5 @@
 import { useUi } from '@/shared/i18n';
-import { Label } from '@/shared/ui';
-import { field, primaryButton } from '@/shared/ui';
+import { field, Label, primaryButton, Select } from '@/shared/ui';
 
 export type NewLesson = {
   level: string;
@@ -41,10 +40,14 @@ export function LessonCreateForm({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Label title={t('Уровень')}>
-          <select className={field} name="level">
-            <option>A1</option>
-            <option>A2</option>
-          </select>
+          <Select
+            name="level"
+            ariaLabel={t('Уровень')}
+            options={[
+              { value: 'A1', label: 'A1' },
+              { value: 'A2', label: 'A2' },
+            ]}
+          />
         </Label>
         <Label title={t('Номер урока')}>
           <input

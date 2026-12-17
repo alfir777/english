@@ -8,12 +8,12 @@ import { api } from '@/shared/api';
 import { useLanguage, useUi } from '@/shared/i18n';
 import {
   ErrorView,
-  field,
   Loading,
   Message,
   Pill,
   primaryButton,
   quietButton,
+  Select,
 } from '@/shared/ui';
 
 type Preview = {
@@ -135,22 +135,20 @@ export function InvitationPage({ session }: { session: Session }) {
             </Link>
           ) : !session.user ? (
             <div className="mt-5 grid gap-3">
-              {session.signup_open && (
-                <div className="rounded-xl border border-stone-200 p-4 dark:border-slate-700">
-                  <h2 className="text-sm font-semibold">
-                    {t('Впервые на платформе?')}
-                  </h2>
-                  <p className="mt-2 text-sm text-stone-600 dark:text-slate-300">
-                    {t('Создайте аккаунт и подключитесь к преподавателю.')}
-                  </p>
-                  <Link
-                    to={`/register?role=adult&${inviteQuery}`}
-                    className={`${primaryButton} mt-3 w-full py-3`}
-                  >
-                    {t('Создать аккаунт ученика')}
-                  </Link>
-                </div>
-              )}
+              <div className="rounded-xl border border-stone-200 p-4 dark:border-slate-700">
+                <h2 className="text-sm font-semibold">
+                  {t('Впервые на платформе?')}
+                </h2>
+                <p className="mt-2 text-sm text-stone-600 dark:text-slate-300">
+                  {t('Создайте аккаунт и подключитесь к преподавателю.')}
+                </p>
+                <Link
+                  to={`/register?role=adult&${inviteQuery}`}
+                  className={`${primaryButton} mt-3 w-full py-3`}
+                >
+                  {t('Создать аккаунт ученика')}
+                </Link>
+              </div>
               <div className="rounded-xl border border-stone-200 p-4 dark:border-slate-700">
                 <h2 className="text-sm font-semibold">
                   {t('Уже есть аккаунт?')}
@@ -209,19 +207,19 @@ export function InvitationPage({ session }: { session: Session }) {
                   <label htmlFor="invite-child" className="text-sm font-medium">
                     {t('Ребёнок')}
                   </label>
-                  <select
-                    id="invite-child"
-                    className={field}
+                  <Select
+                    inputId="invite-child"
+                    ariaLabel={t('Ребёнок')}
                     value={childId}
-                    onChange={(event) => setChildId(event.target.value)}
-                  >
-                    <option value="">{t('Выберите ребёнка')}</option>
-                    {children.data.children.map((child) => (
-                      <option value={child.id} key={child.id}>
-                        {child.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setChildId}
+                    options={[
+                      { value: '', label: t('Выберите ребёнка') },
+                      ...children.data.children.map((child) => ({
+                        value: String(child.id),
+                        label: child.name,
+                      })),
+                    ]}
+                  />
                   <button
                     type="button"
                     className={`${primaryButton} w-full`}

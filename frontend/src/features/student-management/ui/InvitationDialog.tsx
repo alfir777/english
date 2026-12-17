@@ -179,7 +179,10 @@ export function InvitationDialog({
               type="button"
               className={quietButton}
               disabled={
-                busy || student.archived || student.status === 'connected'
+                busy ||
+                student.archived ||
+                student.status === 'connected' ||
+                student.status === 'pending_activation'
               }
               onClick={() => setConfirm('reissue')}
             >

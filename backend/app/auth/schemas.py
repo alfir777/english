@@ -26,3 +26,9 @@ class PasswordResetRequestBody(CsrfBody):
 class PasswordResetConfirmBody(CsrfBody):
     token: str
     password: str
+
+
+class RecoveryCodeBody(CsrfBody):
+    username: str
+    code: str
+    password: str

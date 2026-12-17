@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, ChevronDown, LogOut, Menu, X } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import type { Session } from '@/entities/session';
-import { AppearanceControls } from '@/features/preferences';
 import { IssueReportForm } from '@/features/issue-report';
+import { AppearanceControls } from '@/features/preferences';
 import { useLogout } from '@/features/session-logout';
 import { useUi } from '@/shared/i18n';
+import { useDismissibleDetails } from '@/shared/ui';
 
 type Item = { label: string; href: string };
 
@@ -22,6 +23,7 @@ export function WorkspaceLayout({
   const location = useLocation();
   const logout = useLogout(session, refresh);
   const [menuOpen, setMenuOpen] = useState(false);
+  const profileMenuRef = useDismissibleDetails();
   const admin =
     location.pathname.startsWith('/admin') || !!session.user?.is_superuser;
   const role = session.user?.role;
@@ -119,7 +121,11 @@ export function WorkspaceLayout({
           </p>
           <div className="ml-auto flex items-center gap-2">
             <AppearanceControls />
-            <details className="group relative hidden sm:block">
+            <details
+              ref={profileMenuRef}
+              data-dismissible-menu
+              className="group relative hidden sm:block"
+            >
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium transition hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-600 dark:hover:bg-slate-800">
                 <span className="grid size-8 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200">
                   {session.user?.name.slice(0, 1).toUpperCase()}

@@ -17,6 +17,8 @@ class User:
     parent_id: int | None
     level: str
     auth_version: int
+    must_change_password: bool
+    provisioned_by_tutor_id: int | None
 
 
 @dataclass(frozen=True)

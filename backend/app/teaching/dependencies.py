@@ -1,6 +1,7 @@
 from fastapi import Depends
 
 from app.core.config import get_settings
+from app.core.security import hasher
 from app.dependencies import get_repo
 from app.teaching.ports import TeachingRepository
 from app.teaching.students import StudentService
@@ -14,4 +15,4 @@ def get_teacher(repo: TeachingRepository = Depends(get_repo)) -> TeacherService:
 def get_student_service(
     repo: TeachingRepository = Depends(get_repo),
 ) -> StudentService:
-    return StudentService(repo)
+    return StudentService(repo, hasher)
