@@ -1,50 +1,211 @@
-import { useUi } from '@/shared/i18n'
-import { useQuery } from '@tanstack/react-query'
-import { GraduationCap, Plus } from 'lucide-react'
-import { api } from '@/shared/api'
-import { Head, Pill, Message, Label, Loading, ErrorView } from '@/shared/ui'
-import { btn, card, field, secondary } from '@/shared/ui'
-import type { Session } from '@/entities/session'
-import type { Learner } from '@/entities/learner'
-import { useParentProfiles } from '@/features/parent-profiles'
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { GraduationCap, Plus } from 'lucide-react';
+import type { Session } from '@/entities/session';
+import type { Learner } from '@/entities/learner';
+import { useParentProfiles } from '@/features/parent-profiles';
+import { api } from '@/shared/api';
+import { useUi } from '@/shared/i18n';
+import {
+  Drawer,
+  EmptyState,
+  ErrorView,
+  Label,
+  Loading,
+  Message,
+  Pill,
+  WorkspaceHeading,
+  field,
+  panel,
+  primaryButton,
+  quietButton,
+} from '@/shared/ui';
 
 export function ParentDashboardPage({ session }: { session: Session }) {
-  const t = useUi()
-  const { data, error, isLoading } = useQuery({ queryKey: ['parent'], queryFn: () => api<{ children: Learner[] }>('/parent') })
-  const { add, changePassword, problem, message } = useParentProfiles(session)
+  const t = useUi();
+  const { data, error, isLoading } = useQuery({
+    queryKey: ['parent'],
+    queryFn: () => api<{ children: Learner[] }>('/parent'),
+  });
+  const { add, changePassword, problem, message } = useParentProfiles(session);
+  const [drawer, setDrawer] = useState<
+    { kind: 'create' } | { kind: 'password'; child: Learner } | null
+  >(null);
 
-  if (isLoading) return <Loading/>
-  if (error || !data) return <ErrorView message={(error as Error)?.message}/>
-  return <div className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
-    <Head eyebrow={t("Кабинет родителя")} title={t("Здравствуйте, ${}", {value0: session.user?.name ?? ''})} text={t("Создайте профиль ребёнка и следите за его успехами.")}/>
-    <Message error={problem} success={message}/>
-    <div className="mt-9 grid gap-8 lg:grid-cols-[1.2fr_.8fr]">
-      <section>
-        <h2 className="mb-5 text-2xl font-bold text-emerald-950 dark:text-emerald-100">{t("Мои дети")}</h2>
-        <div className="grid gap-4">
-          {data.children.length ? data.children.map(child => {
-            const done = Object.values(child.progress).reduce((sum, x) => sum + x.passed, 0)
-            return <div className={card} key={child.id}>
-              <div className="flex items-start justify-between"><div className="flex items-center gap-3"><span className="grid size-12 place-items-center rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300"><GraduationCap/></span><div><h3 className="font-bold">{child.name}</h3><p className="text-sm text-stone-500 dark:text-slate-400">{t("Логин:")} {child.username}</p></div></div><Pill>{child.level}</Pill></div>
-              <p className="mt-5 border-t border-stone-100 dark:border-slate-800 pt-4 text-sm text-stone-600 dark:text-slate-300">{t("Верных ответов в упражнениях:")} <strong className="text-emerald-800 dark:text-emerald-300">{done}</strong></p>
-              <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={e => changePassword(e, child)}>
-                <Label title={t("Новый пароль ребёнка")}><input className={field} type="password" name="password" minLength={10} required/></Label>
-                <button type="submit" className={secondary}>{t("Сменить пароль")}</button>
-              </form>
-            </div>
-          }) : <div className={`${card} text-sm text-stone-600 dark:text-slate-300`}>{t("Профилей пока нет. Добавьте ребёнка справа.")}</div>}
+  if (isLoading) return <Loading />;
+  if (error || !data) return <ErrorView message={(error as Error)?.message} />;
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8">
+      <WorkspaceHeading
+        eyebrow={t('Кабинет родителя')}
+        title={t('Мои дети')}
+        description={t('Следите за обучением и управляйте профилями детей.')}
+        action={
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => setDrawer({ kind: 'create' })}
+          >
+            <Plus size={16} />
+            {t('Добавить ребёнка')}
+          </button>
+        }
+      />
+      <Message error={problem} success={message} />
+      {data.children.length ? (
+        <div className={panel}>
+          <div className="hidden grid-cols-[minmax(0,1fr)_100px_130px_150px] gap-3 border-b border-stone-100 bg-stone-50/70 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400 sm:grid">
+            <span>{t('Профиль')}</span>
+            <span>{t('Уровень')}</span>
+            <span>{t('Прогресс')}</span>
+            <span>{t('Действия')}</span>
+          </div>
+          {data.children.map((child) => {
+            const passed = Object.values(child.progress).reduce(
+              (sum, item) => sum + item.passed,
+              0,
+            );
+            return (
+              <div
+                key={child.id}
+                className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-5 py-4 last:border-b-0 dark:border-slate-800 sm:grid sm:grid-cols-[minmax(0,1fr)_100px_130px_150px]"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                    <GraduationCap size={19} />
+                  </span>
+                  <div className="min-w-0">
+                    <p
+                      className="truncate text-sm font-semibold"
+                      title={child.name}
+                    >
+                      {child.name}
+                    </p>
+                    <p className="truncate text-xs text-stone-500 dark:text-slate-400">
+                      {child.username}
+                    </p>
+                  </div>
+                </div>
+                <Pill>{child.level}</Pill>
+                <span className="text-sm text-stone-600 dark:text-slate-300">
+                  {passed} {t('верных ответов')}
+                </span>
+                <button
+                  type="button"
+                  className={quietButton}
+                  onClick={() => setDrawer({ kind: 'password', child })}
+                >
+                  {t('Сменить пароль')}
+                </button>
+              </div>
+            );
+          })}
         </div>
-      </section>
-      <section>
-        <h2 className="mb-5 text-2xl font-bold text-emerald-950 dark:text-emerald-100">{t("Добавить ребёнка")}</h2>
-        <form onSubmit={add} className={`${card} grid gap-4`}>
-          <Label title={t("Имя")}><input className={field} name="name" required maxLength={120} placeholder={t("Как зовут ребёнка")}/></Label>
-          <Label title={t("Логин латиницей")}><input className={field} name="username" required minLength={3} maxLength={30} pattern="[a-zA-Z0-9_.-]{3,30}" placeholder="student_name"/></Label>
-          <Label title={t("Пароль, минимум 10 символов")}><input className={field} name="password" type="password" required minLength={10}/></Label>
-          <label className="flex gap-3 text-xs leading-5 text-stone-600 dark:text-slate-300"><input type="checkbox" name="parent_confirmed" value="yes" required className="mt-1"/> {t("Я родитель или законный представитель, ребёнку не менее 7 лет, и я разрешаю создать его профиль.")}</label>
-          <button type="submit" className={btn}><Plus size={16}/> {t("Создать профиль")}</button>
-        </form>
-      </section>
+      ) : (
+        <EmptyState
+          title={t('Профилей пока нет.')}
+          text={t('Создайте профиль ребёнка, чтобы следить за его обучением.')}
+          action={
+            <button
+              type="button"
+              className={primaryButton}
+              onClick={() => setDrawer({ kind: 'create' })}
+            >
+              <Plus size={16} />
+              {t('Добавить ребёнка')}
+            </button>
+          }
+        />
+      )}
+      {drawer && (
+        <Drawer
+          title={
+            drawer.kind === 'create'
+              ? t('Добавить ребёнка')
+              : `${t('Сменить пароль')}: ${drawer.child.name}`
+          }
+          onClose={() => setDrawer(null)}
+        >
+          <div className="mb-4">
+            <Message error={problem} />
+          </div>
+          {drawer.kind === 'create' ? (
+            <form
+              className="grid gap-4"
+              onSubmit={async (event) => {
+                if (await add(event)) setDrawer(null);
+              }}
+            >
+              <Label title={t('Имя')}>
+                <input
+                  className={field}
+                  name="name"
+                  required
+                  maxLength={120}
+                  placeholder={t('Как зовут ребёнка')}
+                />
+              </Label>
+              <Label title={t('Логин латиницей')}>
+                <input
+                  className={field}
+                  name="username"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  pattern="[a-zA-Z0-9_.-]{3,30}"
+                  placeholder="student_name"
+                />
+              </Label>
+              <Label title={t('Пароль, минимум 10 символов')}>
+                <input
+                  className={field}
+                  name="password"
+                  type="password"
+                  required
+                  minLength={10}
+                  autoComplete="new-password"
+                />
+              </Label>
+              <label className="flex gap-3 text-xs leading-5 text-stone-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  name="parent_confirmed"
+                  value="yes"
+                  required
+                  className="mt-1"
+                />
+                {t(
+                  'Я родитель или законный представитель, ребёнку не менее 7 лет, и я разрешаю создать его профиль.',
+                )}
+              </label>
+              <button type="submit" className={primaryButton}>
+                {t('Создать профиль')}
+              </button>
+            </form>
+          ) : (
+            <form
+              className="grid gap-4"
+              onSubmit={async (event) => {
+                if (await changePassword(event, drawer.child)) setDrawer(null);
+              }}
+            >
+              <Label title={t('Новый пароль ребёнка')}>
+                <input
+                  className={field}
+                  name="password"
+                  type="password"
+                  minLength={10}
+                  required
+                  autoComplete="new-password"
+                />
+              </Label>
+              <button type="submit" className={primaryButton}>
+                {t('Сменить пароль')}
+              </button>
+            </form>
+          )}
+        </Drawer>
+      )}
     </div>
-  </div>
+  );
 }

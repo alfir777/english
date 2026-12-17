@@ -90,6 +90,23 @@ class AdminService:
         require_admin(actor)
         return [lesson_data(item, include_answers=True) for item in self.repo.lessons()]
 
+    def overview(self, actor: User | None) -> dict:
+        require_admin(actor)
+        lessons = self.repo.lessons()
+        return {
+            "registrations": self.repo.registration_count(),
+            "materials": len(lessons),
+            "published": sum(item.published for item in lessons),
+            "signup_open": self.repo.signup_setting(),
+        }
+
+    def reports(self, actor: User | None) -> list[dict]:
+        require_admin(actor)
+        return [
+            {"id": item.id, "user_name": item.user_name, "message": item.message}
+            for item in self.repo.reports_for_admin(100)
+        ]
+
     def lesson(self, actor: User | None, lesson_id: int) -> dict:
         require_admin(actor)
         item = self.repo.lesson(lesson_id)

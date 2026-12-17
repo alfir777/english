@@ -1,7 +1,5 @@
-import { ChevronRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useUi } from '@/shared/i18n';
-import { card, Pill } from '@/shared/ui';
 import type { Lesson } from '../model/types';
 
 type LessonProgress = { passed: number; total: number };
@@ -13,33 +11,38 @@ export function LessonTile({
   lesson: Lesson;
   progress?: LessonProgress;
 }) {
-  const t = useUi();
-
+  const complete = !!progress?.total && progress.passed >= progress.total;
   return (
     <Link
       to={`/lessons/${lesson.id}`}
-      className={`${card} group flex flex-col transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg`}
+      className="group flex min-w-0 items-center gap-4 border-b border-stone-100 px-4 py-3 transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-emerald-600 last:border-b-0 dark:border-slate-800 dark:hover:bg-slate-800/50"
     >
-      <div className="flex items-center justify-between">
-        <Pill>
-          {lesson.level} {t('· Урок')} {lesson.position}
-        </Pill>
-        <ChevronRight
-          size={18}
-          className="text-stone-400 dark:text-slate-500 group-hover:text-emerald-700 dark:group-hover:text-emerald-400"
-        />
-      </div>
-      <h3 className="mt-6 text-xl font-bold text-emerald-950 dark:text-emerald-100">
-        {lesson.title}
-      </h3>
-      <p className="mt-2 flex-1 text-sm leading-6 text-stone-600 dark:text-slate-300">
-        {lesson.objective}
-      </p>
-      {progress && (
-        <div className="mt-7 border-t border-stone-100 pt-4 text-xs font-semibold text-emerald-700 dark:border-slate-800 dark:text-emerald-400">
-          {t('Упражнения:')} {progress.passed} / {progress.total}
-        </div>
-      )}
+      <span
+        className={`grid size-10 shrink-0 place-items-center rounded-lg text-xs font-semibold ${complete ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-stone-100 text-stone-600 dark:bg-slate-800 dark:text-slate-300'}`}
+      >
+        {String(lesson.position).padStart(2, '0')}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className="block truncate text-sm font-semibold text-stone-900 dark:text-white"
+          title={lesson.title}
+        >
+          {lesson.title}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-stone-500 dark:text-slate-400">
+          {lesson.objective}
+        </span>
+      </span>
+      {progress?.total ? (
+        <span className="hidden text-xs font-medium text-stone-500 dark:text-slate-400 sm:inline">
+          {progress.passed}/{progress.total}
+        </span>
+      ) : null}
+      <ArrowUpRight
+        aria-hidden="true"
+        size={17}
+        className="shrink-0 text-stone-400 transition group-hover:text-emerald-700 dark:group-hover:text-emerald-400"
+      />
     </Link>
   );
 }

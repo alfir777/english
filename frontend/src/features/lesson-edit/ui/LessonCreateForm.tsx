@@ -1,49 +1,82 @@
-import { useUi } from '@/shared/i18n'
-import { Label } from '@/shared/ui'
-import { btn, card, field } from '@/shared/ui'
+import { useUi } from '@/shared/i18n';
+import { Label } from '@/shared/ui';
+import { field, primaryButton } from '@/shared/ui';
 
 export type NewLesson = {
-  level: string
-  position: number
-  title: string
-  objective: string
-  theory: string
-  adult_examples: string
-  child_examples: string
-  homework: string
-  published: false
-}
+  level: string;
+  position: number;
+  title: string;
+  objective: string;
+  theory: string;
+  adult_examples: string;
+  child_examples: string;
+  homework: string;
+  published: false;
+};
 
-export function LessonCreateForm({ onCreate }: { onCreate: (lesson: NewLesson) => void }) {
-  const t = useUi()
-  return <details className={`${card} mt-8`}>
-    <summary className="cursor-pointer font-bold text-emerald-950 dark:text-emerald-100">{t('Добавить новый урок')}</summary>
-    <form className="mt-5 grid gap-4" onSubmit={event => {
-      event.preventDefault()
-      const fields = new FormData(event.currentTarget)
-      onCreate({
-        level: String(fields.get('level')),
-        position: Number(fields.get('position')),
-        title: String(fields.get('title')),
-        objective: String(fields.get('objective')),
-        theory: String(fields.get('theory')),
-        adult_examples: String(fields.get('adult_examples')),
-        child_examples: String(fields.get('child_examples')),
-        homework: String(fields.get('homework') || ''),
-        published: false,
-      })
-    }}>
+export function LessonCreateForm({
+  onCreate,
+}: {
+  onCreate: (lesson: NewLesson) => void;
+}) {
+  const t = useUi();
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        onCreate({
+          level: String(fields.get('level')),
+          position: Number(fields.get('position')),
+          title: String(fields.get('title')),
+          objective: String(fields.get('objective')),
+          theory: String(fields.get('theory')),
+          adult_examples: String(fields.get('adult_examples')),
+          child_examples: String(fields.get('child_examples')),
+          homework: String(fields.get('homework') || ''),
+          published: false,
+        });
+      }}
+    >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Label title={t('Уровень')}><select className={field} name="level"><option>A1</option><option>A2</option></select></Label>
-        <Label title={t('Номер урока')}><input className={field} name="position" type="number" min="1" required/></Label>
+        <Label title={t('Уровень')}>
+          <select className={field} name="level">
+            <option>A1</option>
+            <option>A2</option>
+          </select>
+        </Label>
+        <Label title={t('Номер урока')}>
+          <input
+            className={field}
+            name="position"
+            type="number"
+            min="1"
+            required
+          />
+        </Label>
       </div>
-      <Label title={t('Название')}><input className={field} name="title" required/></Label>
-      <Label title={t('Цель')}><textarea className={field} name="objective" rows={2} required/></Label>
-      <Label title={t('Теория')}><textarea className={field} name="theory" rows={4} required/></Label>
-      <Label title={t('Примеры для взрослых')}><textarea className={field} name="adult_examples" rows={2} required/></Label>
-      <Label title={t('Примеры для детей')}><textarea className={field} name="child_examples" rows={2} required/></Label>
-      <Label title={t('Домашнее задание')}><textarea className={field} name="homework" rows={2}/></Label>
-      <button type="submit" className={btn}>{t('Создать черновик')}</button>
+      <Label title={t('Название')}>
+        <input className={field} name="title" required />
+      </Label>
+      <Label title={t('Цель')}>
+        <textarea className={field} name="objective" rows={2} required />
+      </Label>
+      <Label title={t('Теория')}>
+        <textarea className={field} name="theory" rows={4} required />
+      </Label>
+      <Label title={t('Примеры для взрослых')}>
+        <textarea className={field} name="adult_examples" rows={2} required />
+      </Label>
+      <Label title={t('Примеры для детей')}>
+        <textarea className={field} name="child_examples" rows={2} required />
+      </Label>
+      <Label title={t('Домашнее задание')}>
+        <textarea className={field} name="homework" rows={2} />
+      </Label>
+      <button type="submit" className={primaryButton}>
+        {t('Создать черновик')}
+      </button>
     </form>
-  </details>
+  );
 }

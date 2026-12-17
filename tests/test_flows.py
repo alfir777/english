@@ -225,8 +225,14 @@ def test_admin_api_denies_tutors_and_revokes_blocked_sessions():
         login(admin, "teacher@example.com", "teacher-password-123")
         login(tutor, "tutor@example.com", "tutor-password-123")
         assert new_user.get("/api/v1/admin/users").status_code == 401
-        for path in ("/api/v1/admin/users", "/api/v1/admin/lessons", "/api/v1/admin/audit"):
+        for path in (
+            "/api/v1/admin/overview", "/api/v1/admin/users",
+            "/api/v1/admin/lessons", "/api/v1/admin/audit",
+            "/api/v1/admin/reports",
+        ):
             assert tutor.get(path).status_code == 403
+        assert admin.get("/api/v1/admin/overview").status_code == 200
+        assert admin.get("/api/v1/admin/reports").status_code == 200
         assert tutor.post("/api/v1/admin/users", json={
             "csrf": csrf(tutor), "email": "evil@example.com", "name": "Evil",
             "role": "teacher", "password": "evil-password-123",

@@ -44,6 +44,10 @@ def test_administrator_users_lessons_and_audit():
         with pytest.raises(Forbidden):
             service.create_user(tutor, "x@example.com", "X", "adult", "long-password-123")
         assert require_admin(admin).id == admin.id
+        assert service.overview(admin)["registrations"] == 0
+        assert service.reports(admin) == []
+        with pytest.raises(Forbidden):
+            service.overview(tutor)
 
         created = service.create_user(
             admin, "student@example.com", "Student", "adult", "student-password-123"
