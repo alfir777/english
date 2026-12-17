@@ -11,7 +11,7 @@ export function Message({
   if (!error && !success) return null;
   return (
     <div
-      role="status"
+      role={error ? 'alert' : 'status'}
       className={`rounded-xl px-4 py-3 text-sm ${error ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'}`}
     >
       {error || success}
