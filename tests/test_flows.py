@@ -62,6 +62,38 @@ def test_closed_signup_and_parent_child_isolation():
         login(child, "child_one", "new-password-123")
 
 
+def test_public_teacher_registration_and_sign_in():
+    with TestClient(app) as admin, TestClient(app) as tutor, TestClient(app) as returning:
+        body = {
+            "csrf": csrf(tutor), "email": "tutor@example.com", "name": "Tutor",
+            "password": "teacher-password-123", "role": "teacher",
+        }
+        assert tutor.post("/api/v1/register", json=body).status_code == 403
+        login(admin, "teacher@example.com", "teacher-password-123")
+        assert admin.patch(
+            "/api/v1/admin/registration", json={"csrf": csrf(admin), "open": True}
+        ).status_code == 200
+        body["csrf"] = csrf(tutor)
+        assert tutor.post(
+            "/api/v1/register", json={**body, "is_superuser": True}
+        ).status_code == 422
+        assert tutor.post(
+            "/api/v1/register", json={**body, "role": "child"}
+        ).status_code == 422
+        response = tutor.post("/api/v1/register", json=body)
+        assert response.status_code == 200, response.text
+        assert response.json()["user"]["role"] == "teacher"
+        assert response.json()["user"]["is_superuser"] is False
+        assert tutor.get("/api/v1/teacher").json()["learners"] == []
+        assert tutor.get("/api/v1/admin/users").status_code == 403
+        assert tutor.patch(
+            "/api/v1/admin/registration", json={"csrf": csrf(tutor), "open": False}
+        ).status_code == 403
+        assert tutor.get("/api/v1/parent").status_code == 403
+        login(returning, "tutor@example.com", "teacher-password-123")
+        assert returning.get("/api/v1/teacher").status_code == 200
+
+
 def test_lesson_attempt_assignment_and_feedback():
     with SessionLocal() as db:
         lesson = db.scalar(select(LessonModel).where(LessonModel.level == "A1", LessonModel.position == 1))

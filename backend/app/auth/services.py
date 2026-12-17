@@ -8,7 +8,7 @@ def registration_fields(
 ) -> tuple[str, str]:
     email, name = email.strip().lower(), name.strip()
     if (
-        role not in {"adult", "parent"}
+        role not in {"adult", "parent", "teacher"}
         or not name
         or len(password) < 10
         or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
