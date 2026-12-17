@@ -7,6 +7,7 @@ import { mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { btn, field, Label, Message, PasswordField } from '@/shared/ui';
 import { AuthShell } from './AuthShell';
+import { RecoveryCodesPanel } from './RecoveryCodesPanel';
 import { RoleSelection } from './RoleSelection';
 
 type RegistrationRole = 'adult' | 'parent' | 'teacher';
@@ -31,18 +32,38 @@ export function AuthForm({
   const [searchParams] = useSearchParams();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const role = registrationRole(searchParams.get('role'));
   const invite = searchParams.get('invite');
   const inviteQuery = invite ? `?invite=${encodeURIComponent(invite)}` : '';
+  const invitedStudent = mode === 'register' && role === 'adult' && !!invite;
 
+  if (recoveryCodes)
+    return (
+      <AuthShell
+        title={t('Сохраните коды восстановления')}
+        description={t('Аккаунт создан и подключён к преподавателю.')}
+      >
+        <RecoveryCodesPanel
+          codes={recoveryCodes}
+          onContinue={() => navigate('/dashboard')}
+        />
+      </AuthShell>
+    );
   if (session.user)
     return (
       <Navigate
-        to={invite ? `/invite/${encodeURIComponent(invite)}` : '/dashboard'}
+        to={
+          session.user.must_change_password
+            ? `/activate-account${inviteQuery}`
+            : invite
+              ? `/invite/${encodeURIComponent(invite)}`
+              : '/dashboard'
+        }
         replace
       />
     );
-  if (mode === 'register' && !session.signup_open)
+  if (mode === 'register' && !session.signup_open && !invitedStudent)
     return <Navigate to="/" replace />;
   if (mode === 'register' && !role) return <RoleSelection invite={invite} />;
 
@@ -53,17 +74,45 @@ export function AuthForm({
     setBusy(true);
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      const result = await mutate<{ user: User; csrf: string }>(
-        mode === 'login' ? '/login' : '/register',
+      const result = await mutate<{
+        user: User;
+        csrf: string;
+        recovery_codes?: string[];
+      }>(
+        invitedStudent
+          ? `/invitations/${encodeURIComponent(invite || '')}/register`
+          : mode === 'login'
+            ? '/login'
+            : '/register',
         session.csrf,
-        data,
+        invitedStudent
+          ? {
+              name: data.name,
+              username: data.username,
+              email: data.email,
+              password: data.password,
+              confirm_connection: data.confirm_connection === 'yes',
+            }
+          : data,
       );
       query.setQueryData<Session>(['session'], {
         ...session,
         user: result.user,
         csrf: result.csrf,
       });
-      navigate(invite ? `/invite/${encodeURIComponent(invite)}` : '/dashboard');
+      if (result.recovery_codes?.length) {
+        setRecoveryCodes(result.recovery_codes);
+      } else {
+        navigate(
+          result.user.must_change_password
+            ? `/activate-account${inviteQuery}`
+            : invitedStudent
+              ? '/dashboard'
+              : invite
+                ? `/invite/${encodeURIComponent(invite)}`
+                : '/dashboard',
+        );
+      }
       refresh();
     } catch (cause) {
       setError((cause as Error).message);
@@ -116,14 +165,34 @@ export function AuthForm({
             </Label>
           </>
         )}
+        {invitedStudent && (
+          <Label title={t('Логин')}>
+            <input
+              className={field}
+              name="username"
+              required
+              minLength={3}
+              maxLength={30}
+              pattern="[a-zA-Z0-9_.-]{3,30}"
+              autoComplete="username"
+              placeholder="student_name"
+            />
+          </Label>
+        )}
         <Label
-          title={mode === 'login' ? t('Email или логин ребёнка') : 'Email'}
+          title={
+            mode === 'login'
+              ? t('Email или логин')
+              : invitedStudent
+                ? t('Email (необязательно)')
+                : 'Email'
+          }
         >
           <input
             className={field}
             name={mode === 'login' ? 'identifier' : 'email'}
             type={mode === 'login' ? 'text' : 'email'}
-            required
+            required={!invitedStudent}
             autoComplete={mode === 'login' ? 'username' : 'email'}
             placeholder="name@example.com"
           />
@@ -150,6 +219,20 @@ export function AuthForm({
             </Link>
           )}
         </div>
+        {invitedStudent && (
+          <label className="flex items-start gap-2 text-sm text-stone-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              name="confirm_connection"
+              value="yes"
+              required
+              className="mt-1 accent-emerald-700"
+            />
+            {t(
+              'Подтверждаю подключение к преподавателю и передачу ему моего учебного прогресса.',
+            )}
+          </label>
+        )}
         <button
           type="submit"
           className={

@@ -28,7 +28,10 @@ from app.http import localized_error
 from app.learning import api as learning_api
 from app.reports import api as reports_api
 from app.repositories import SqlAlchemyRepository
-from app.teaching import api as teaching_api
+from app.teaching.api import account_router as teaching_account_router
+from app.teaching.api import connections_router as teaching_connections_router
+from app.teaching.api import invitations_router as teaching_invitations_router
+from app.teaching.api import router as teaching_router
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
@@ -94,9 +97,10 @@ v1.include_router(auth_api.router)
 v1.include_router(admin_api.router)
 v1.include_router(families_api.router)
 v1.include_router(learning_api.router)
-v1.include_router(teaching_api.router)
-v1.include_router(teaching_api.invitations_router)
-v1.include_router(teaching_api.connections_router)
+v1.include_router(teaching_router)
+v1.include_router(teaching_invitations_router)
+v1.include_router(teaching_connections_router)
+v1.include_router(teaching_account_router)
 v1.include_router(reports_api.router)
 
 

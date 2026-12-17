@@ -3,14 +3,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from app.auth.dependencies import (
     check_csrf,
     csrf_token,
-    current_user,
     get_identity,
     get_mailer,
+    session_user,
 )
 from app.auth.schemas import (
     LoginBody,
     PasswordResetConfirmBody,
     PasswordResetRequestBody,
+    RecoveryCodeBody,
     RegisterBody,
 )
 from app.auth.use_cases import IdentityService
@@ -35,7 +36,7 @@ def establish_session(request: Request, user: User) -> dict:
 def session(
     request: Request,
     identity: IdentityService = Depends(get_identity),
-    user: User | None = Depends(current_user),
+    user: User | None = Depends(session_user),
 ):
     return {
         "csrf": csrf_token(request),
@@ -100,3 +101,15 @@ def logout(request: Request, body: CsrfBody):
     check_csrf(request, body.csrf)
     request.session.clear()
     return {"ok": True}
+
+
+@router.post("/password-reset/code")
+def reset_with_recovery_code(
+    request: Request,
+    body: RecoveryCodeBody,
+    identity: IdentityService = Depends(get_identity),
+):
+    check_csrf(request, body.csrf)
+    identity.recover_with_code(body.username, body.code, body.password)
+    request.session.clear()
+    return localized_response(request, "password_changed")

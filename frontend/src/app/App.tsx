@@ -1,8 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Session } from '@/entities/session';
-import { AuthForm, PasswordRecoveryForm } from '@/features/auth';
+import {
+  AuthForm,
+  PasswordRecoveryForm,
+  RecoveryCodeForm,
+} from '@/features/auth';
+import { ActivateAccountPage } from '@/pages/account-activation';
 import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
 import { InvitationPage } from '@/pages/invitation';
@@ -33,6 +38,22 @@ export function App() {
 
   if (isLoading) return <Loading />;
   if (error || !session) return <ErrorView message={error?.message} />;
+  if (
+    session.user?.must_change_password &&
+    location.pathname !== '/activate-account'
+  ) {
+    const invite = new URLSearchParams(location.search).get('invite');
+    return (
+      <Navigate
+        to={
+          invite
+            ? `/activate-account?invite=${encodeURIComponent(invite)}`
+            : '/activate-account'
+        }
+        replace
+      />
+    );
+  }
 
   function refresh() {
     query.invalidateQueries({ queryKey: ['session'] });
@@ -80,7 +101,21 @@ export function App() {
         path="/reset-password"
         element={<PasswordRecoveryForm session={session} confirm />}
       />
+      <Route
+        path="/recover-with-code"
+        element={<RecoveryCodeForm session={session} />}
+      />
       <Route path="/dashboard" element={requireUser(dashboard)} />
+      <Route
+        path="/activate-account"
+        element={
+          session.user?.must_change_password ? (
+            <ActivateAccountPage session={session} />
+          ) : (
+            <Navigate to="/dashboard" replace />
+          )
+        }
+      />
       <Route
         path="/invite/:token"
         element={<InvitationPage session={session} />}

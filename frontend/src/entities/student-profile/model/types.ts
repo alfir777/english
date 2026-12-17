@@ -1,12 +1,14 @@
 import type { Learner } from '@/entities/learner';
 
-export type StudentStatus = 'local' | 'invited' | 'connected' | 'disconnected';
+export type StudentStatus =
+  'local' | 'invited' | 'pending_activation' | 'connected' | 'disconnected';
 export type StudentProfile = {
   id: number;
   name: string;
   level: string;
   notes: string;
   account_id: number | null;
+  account_username: string | null;
   status: StudentStatus;
   archived: boolean;
   created_at: string;

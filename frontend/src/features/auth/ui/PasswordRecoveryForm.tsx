@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Session } from '@/entities/session';
-import { mutate, type ApiMessage } from '@/shared/api';
+import { type ApiMessage, mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
-import { Label, Message, PasswordField, btn, field } from '@/shared/ui';
+import { btn, field, Label, Message, PasswordField } from '@/shared/ui';
 import { AuthShell } from './AuthShell';
 
 export function PasswordRecoveryForm({
@@ -121,6 +121,14 @@ export function PasswordRecoveryForm({
             </Link>
           )}
         </form>
+      )}
+      {!confirm && (
+        <Link
+          to="/recover-with-code"
+          className="mt-5 inline-block text-sm font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+        >
+          {t('Нет email? Восстановить по коду')}
+        </Link>
       )}
     </AuthShell>
   );

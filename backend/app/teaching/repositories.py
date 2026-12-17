@@ -80,6 +80,18 @@ class TeachingRepositoryMixin:
         for key, value in fields.items():
             setattr(item, key, value)
 
+    def claim_student_profile(self, profile_id: int, account_id: int) -> bool:
+        result = self.db.execute(
+            update(StudentProfileModel)
+            .where(
+                StudentProfileModel.id == profile_id,
+                StudentProfileModel.account_id.is_(None),
+                StudentProfileModel.archived.is_(False),
+            )
+            .values(account_id=account_id)
+        )
+        return result.rowcount == 1
+
     def student_notes(self, profile_id: int) -> list[StudentNote]:
         return [
             note_value(item)

@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react';
 import type { StudentProfile } from '@/entities/student-profile';
 import { useUi } from '@/shared/i18n';
-import { Label, field, primaryButton } from '@/shared/ui';
+import { field, Label, primaryButton, Select } from '@/shared/ui';
 
 export function StudentForm({
   student,
@@ -34,15 +34,15 @@ export function StudentForm({
         />
       </Label>
       <Label title={t('Уровень')}>
-        <select
-          className={field}
+        <Select
           name="level"
+          ariaLabel={t('Уровень')}
           defaultValue={student?.level || 'A1'}
-        >
-          {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => (
-            <option key={level}>{level}</option>
-          ))}
-        </select>
+          options={['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => ({
+            value: level,
+            label: level,
+          }))}
+        />
       </Label>
       <Label title={t('Заметки о занятиях')}>
         <textarea
