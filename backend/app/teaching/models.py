@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -91,4 +92,26 @@ class StudentNoteModel(Base):
     profile_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id"), index=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScheduleEventModel(Base):
+    __tablename__ = "schedule_events"
+    __table_args__ = (
+        CheckConstraint("kind IN ('lesson', 'blocked')", name="ck_schedule_event_kind"),
+        CheckConstraint("status IN ('active', 'cancelled')", name="ck_schedule_event_status"),
+        CheckConstraint("ends_at > starts_at", name="ck_schedule_event_times"),
+        Index("ix_schedule_events_teacher_interval", "teacher_id", "starts_at", "ends_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    profile_id: Mapped[int | None] = mapped_column(ForeignKey("student_profiles.id"))
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

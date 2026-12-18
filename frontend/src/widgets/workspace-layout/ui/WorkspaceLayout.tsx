@@ -40,11 +40,13 @@ export function WorkspaceLayout({
   ];
   const teacherItems: Item[] = [
     { label: t('Рабочий журнал'), href: '/dashboard' },
+    { label: t('Расписание'), href: '/schedule' },
     { label: t('Материалы'), href: '/dashboard?view=materials' },
     { label: t('Задания'), href: '/dashboard?view=assignments' },
   ];
   const learnerItems: Item[] = [
     { label: t('Обучение'), href: '/dashboard' },
+    { label: t('Мои занятия'), href: '/schedule' },
     { label: t('Домашние задания'), href: '/dashboard?view=assignments' },
   ];
   const parentItems: Item[] = [{ label: t('Мои дети'), href: '/dashboard' }];
@@ -59,9 +61,11 @@ export function WorkspaceLayout({
     ? location.pathname !== '/admin'
       ? '/admin?section=lessons'
       : `/admin?section=${section}`
-    : view === 'materials' || view === 'assignments'
-      ? `/dashboard?view=${view}`
-      : '/dashboard';
+    : location.pathname === '/schedule'
+      ? '/schedule'
+      : view === 'materials' || view === 'assignments'
+        ? `/dashboard?view=${view}`
+        : '/dashboard';
   const area = admin
     ? t('Администрирование')
     : role === 'teacher'

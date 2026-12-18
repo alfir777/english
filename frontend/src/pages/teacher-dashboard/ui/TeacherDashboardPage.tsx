@@ -12,7 +12,7 @@ import {
   UserRoundPlus,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Assignment } from '@/entities/assignment';
 import type { Lesson } from '@/entities/lesson';
 import type { Session } from '@/entities/session';
@@ -23,6 +23,7 @@ import type {
   StudentProfile,
 } from '@/entities/student-profile';
 import type { TeacherData } from '@/entities/teacher';
+import { UpcomingLessons } from '@/features/schedule';
 import {
   InvitationDialog,
   ProvisionStudentForm,
@@ -435,6 +436,9 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
         error={studentAction.problem || teacherAction.problem}
         success={studentAction.message || teacherAction.message}
       />
+      <div className="mb-5">
+        <UpcomingLessons audience="teacher" />
+      </div>
       <div className="mb-5 flex flex-wrap gap-2 border-b border-stone-200 pb-3 dark:border-slate-800 md:hidden">
         {(
           [
@@ -587,6 +591,11 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                         {statusLabel(student)}
                       </Pill>
                       <ActionMenu>
+                        {!student.archived && (
+                          <Link to={`/schedule?student=${student.id}&new=1`}>
+                            {t('Запланировать занятие')}
+                          </Link>
+                        )}
                         <button type="button" onClick={() => setDrawer('edit')}>
                           {t('Редактировать')}
                         </button>

@@ -33,3 +33,19 @@ class StudentNote:
     profile_id: int
     text: str
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class ScheduleEvent:
+    id: int
+    teacher_id: int
+    profile_id: int | None
+    kind: str
+    status: str
+    title: str
+    notes: str
+    starts_at: datetime
+    ends_at: datetime
+    time_zone: str
+    student_name: str | None = None
+    teacher_name: str | None = None

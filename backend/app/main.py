@@ -32,6 +32,8 @@ from app.teaching.api import account_router as teaching_account_router
 from app.teaching.api import connections_router as teaching_connections_router
 from app.teaching.api import invitations_router as teaching_invitations_router
 from app.teaching.api import router as teaching_router
+from app.teaching.schedule_api import learner_router as learner_schedule_router
+from app.teaching.schedule_api import teacher_router as teacher_schedule_router
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
@@ -101,6 +103,8 @@ v1.include_router(teaching_router)
 v1.include_router(teaching_invitations_router)
 v1.include_router(teaching_connections_router)
 v1.include_router(teaching_account_router)
+v1.include_router(teacher_schedule_router)
+v1.include_router(learner_schedule_router)
 v1.include_router(reports_api.router)
 
 

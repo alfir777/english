@@ -12,10 +12,12 @@ import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
 import { InvitationPage } from '@/pages/invitation';
 import { LearnerDashboardPage } from '@/pages/learner-dashboard';
+import { LearnerSchedulePage } from '@/pages/learner-schedule';
 import { LessonPage } from '@/pages/lesson';
 import { LessonEditorPage } from '@/pages/lesson-editor';
 import { ParentDashboardPage } from '@/pages/parent-dashboard';
 import { TeacherDashboardPage } from '@/pages/teacher-dashboard';
+import { TeacherSchedulePage } from '@/pages/teacher-schedule';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { ErrorView, Loading } from '@/shared/ui';
@@ -107,6 +109,19 @@ export function App() {
       />
       <Route path="/dashboard" element={requireUser(dashboard)} />
       <Route
+        path="/schedule"
+        element={requireUser(
+          session.user?.role === 'teacher' && !session.user.is_superuser ? (
+            <TeacherSchedulePage session={session} />
+          ) : session.user?.role === 'adult' ||
+            session.user?.role === 'child' ? (
+            <LearnerSchedulePage session={session} />
+          ) : (
+            <Navigate to="/dashboard" replace />
+          ),
+        )}
+      />
+      <Route
         path="/activate-account"
         element={
           session.user?.must_change_password ? (
@@ -145,6 +160,7 @@ export function App() {
   const workspace =
     session.user &&
     (location.pathname === '/dashboard' ||
+      location.pathname === '/schedule' ||
       location.pathname.startsWith('/admin') ||
       location.pathname.startsWith('/lessons/'));
   return workspace ? (
