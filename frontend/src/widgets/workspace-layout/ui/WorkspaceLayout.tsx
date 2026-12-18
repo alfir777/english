@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import type { Session } from '@/entities/session';
 import { IssueReportForm } from '@/features/issue-report';
 import { AppearanceControls } from '@/features/preferences';
+import { NotificationCenter } from '@/features/in-app-notifications';
 import { useLogout } from '@/features/session-logout';
 import { useUi } from '@/shared/i18n';
 import { useDismissibleDetails } from '@/shared/ui';
@@ -124,6 +125,7 @@ export function WorkspaceLayout({
             </span>
           </p>
           <div className="ml-auto flex items-center gap-2">
+            <NotificationCenter session={session} />
             <AppearanceControls />
             <details
               ref={profileMenuRef}

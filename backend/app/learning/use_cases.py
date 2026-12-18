@@ -1,7 +1,11 @@
+import hashlib
+
 from app.core.entities import User
 from app.core.errors import NotFound
 from app.core.rules import require_role
 from app.core.serializers import lesson_data
+from app.notifications.service import NotificationService
+from app.notifications.templates import NotificationType
 
 from .ports import LearningRepository
 from .services import grade_answer, homework_text
@@ -78,6 +82,21 @@ class LearningService:
         text = homework_text(text)
         self.repo.save_homework(assignment.id, learner.id, text)
         self.repo.commit()
+        event_key = hashlib.sha256(text.encode()).hexdigest()[:24]
+        NotificationService(self.repo).notify(
+            assignment.teacher_id,
+            NotificationType.HOMEWORK_SUBMITTED,
+            f"assignment:{assignment.id}:homework-submitted:{event_key}",
+            {"student_name": learner.name, "lesson_title": assignment.lesson_title},
+            "assignment", assignment.id,
+        )
+        if learner.parent_id:
+            NotificationService(self.repo).notify(
+                learner.parent_id, NotificationType.HOMEWORK_SUBMITTED,
+                f"assignment:{assignment.id}:homework-submitted:{event_key}",
+                {"student_name": learner.name, "lesson_title": assignment.lesson_title},
+                "assignment", assignment.id,
+            )
 
 
 def seed_lessons(repo: LearningRepository, content: list[dict]) -> int:

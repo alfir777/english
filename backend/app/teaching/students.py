@@ -12,6 +12,8 @@ from app.core.rules import require_role
 from app.core.security import hasher as default_hasher
 from app.core.serializers import public_user
 from app.core.time import as_utc
+from app.notifications.service import NotificationService
+from app.notifications.templates import NotificationType
 
 from .entities import StudentInvitation, StudentProfile
 from .ports import TeachingRepository
@@ -223,6 +225,7 @@ class StudentService:
         self.repo.activate_link(profile.tutor_id, account.id, account.id)
         codes = self._recovery_codes(account.id) if email is None else []
         self.repo.commit()
+        NotificationService(self.repo).best_effort(lambda: self._notify_invitation_accepted(profile, account.id, account.name))
         return {
             "user": account, "profile_id": profile.id,
             "recovery_codes": codes,
@@ -351,7 +354,19 @@ class StudentService:
             self.repo.update_student_profile(profile.id, {"account_id": student.id})
         self.repo.activate_link(profile.tutor_id, student.id, actor.id)
         self.repo.commit()
+        NotificationService(self.repo).best_effort(lambda: self._notify_invitation_accepted(profile, student.id, student.name))
         return {"profile_id": profile.id, "teacher_name": preview["teacher_name"]}
+
+    def _notify_invitation_accepted(
+        self, profile: StudentProfile, account_id: int, student_name: str,
+    ) -> None:
+        teacher = self.repo.user(profile.tutor_id)
+        if teacher:
+            NotificationService(self.repo).notify(
+                teacher.id, NotificationType.INVITATION_ACCEPTED,
+                f"connection:{profile.tutor_id}:{account_id}:accepted",
+                {"student_name": student_name}, "student_profile", profile.id,
+            )
 
     def revoke_teacher_link(
         self, teacher: User | None, profile_id: int

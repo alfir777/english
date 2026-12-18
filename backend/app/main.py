@@ -28,6 +28,7 @@ from app.dependencies import get_repo
 from app.families import api as families_api
 from app.http import localized_error
 from app.learning import api as learning_api
+from app.notifications.api import router as notifications_router
 from app.reports import api as reports_api
 from app.repositories import SqlAlchemyRepository
 from app.teaching.api import account_router as teaching_account_router
@@ -116,6 +117,7 @@ v1.include_router(auth_api.router)
 v1.include_router(admin_api.router)
 v1.include_router(families_api.router)
 v1.include_router(learning_api.router)
+v1.include_router(notifications_router)
 v1.include_router(teaching_router)
 v1.include_router(teaching_invitations_router)
 v1.include_router(teaching_connections_router)

@@ -356,12 +356,13 @@ class TeachingRepositoryMixin:
 
     def create_assignment(
         self, learner_id: int, teacher_id: int, lesson_id: int
-    ) -> None:
-        self.db.add(
-            AssignmentModel(
-                learner_id=learner_id, teacher_id=teacher_id, lesson_id=lesson_id
-            )
+    ) -> int:
+        item = AssignmentModel(
+            learner_id=learner_id, teacher_id=teacher_id, lesson_id=lesson_id
         )
+        self.db.add(item)
+        self.db.flush()
+        return item.id
 
     def set_feedback(self, assignment_id: int, feedback: str) -> None:
         self.db.get(AssignmentModel, assignment_id).feedback = feedback
