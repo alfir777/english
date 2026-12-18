@@ -1,0 +1,109 @@
+.teacher-schedule-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.teacher-schedule-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.teacher-calendar {
+  --fc-breezy-primary: #047857;
+  --fc-breezy-primary-over: #065f46;
+  --fc-breezy-highlight: rgba(16, 185, 129, 0.16);
+  --fc-breezy-now: #ef4444;
+  font-size: 0.8125rem;
+  min-height: 0;
+}
+
+.teacher-calendar .schedule-day-cell,
+.teacher-calendar .schedule-slot-lane {
+  transition: background-color 150ms ease;
+}
+.teacher-calendar .schedule-day-cell:hover,
+.teacher-calendar .schedule-slot-lane:hover {
+  background: rgba(16, 185, 129, 0.055);
+}
+.teacher-calendar .schedule-lesson,
+.teacher-calendar .schedule-blocked {
+  border-radius: 0.4rem;
+  overflow: hidden;
+  cursor: pointer;
+  transition: box-shadow 150ms ease, filter 150ms ease;
+}
+.teacher-calendar .schedule-lesson {
+  border: 1px solid #6ee7b7;
+  border-left: 3px solid #059669;
+  background: #d1fae5;
+  color: #064e3b;
+}
+.teacher-calendar .schedule-blocked {
+  border: 1px solid #cbd5e1;
+  border-left: 3px solid #94a3b8;
+  background: #e2e8f0;
+  color: #334155;
+}
+.dark .teacher-calendar .schedule-lesson {
+  border-color: #065f46;
+  background: #064e3b;
+  color: #d1fae5;
+}
+.dark .teacher-calendar .schedule-blocked {
+  border-color: #475569;
+  background: #334155;
+  color: #e2e8f0;
+}
+.teacher-calendar .schedule-lesson:hover,
+.teacher-calendar .schedule-blocked:hover {
+  filter: brightness(0.97);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.12);
+}
+.teacher-calendar .schedule-event-content {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.06rem 0.32rem;
+  font-size: 0.78rem;
+  line-height: 1.15;
+}
+.teacher-calendar .schedule-event-content strong {
+  font-weight: 650;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teacher-calendar .schedule-event-content span {
+  flex: none;
+  font-size: 0.7rem;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.teacher-calendar .schedule-tall-event {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding-top: 0.18rem;
+}
+.teacher-calendar .schedule-month-event { justify-content: space-between; }
+
+@media (max-width: 639px) {
+  .teacher-calendar .schedule-month-event span { display: none; }
+}
+
+@media (min-width: 768px) {
+  .teacher-schedule-page {
+    height: calc(100dvh - 6.625rem);
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 767px) {
+  .teacher-schedule-page {
+    height: calc(100dvh - 3.75rem);
+    overflow: hidden;
+  }
+}

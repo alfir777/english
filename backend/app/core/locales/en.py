@@ -67,4 +67,12 @@ MESSAGES = {
     "password_change_required": "Change your temporary password before using the platform",
     "invalid_recovery_code": "Invalid login or recovery code",
     "student_access_issued": "Temporary access issued. Save the password now; it will not be shown again.",
+    "invalid_time_zone": "Enter a valid IANA time zone",
+    "invalid_schedule_time": "Choose an existing, unambiguous local date and time",
+    "invalid_schedule_range": "Choose a date range of up to 45 days",
+    "invalid_schedule_event": "Check the lesson or unavailable interval details",
+    "invalid_schedule_duration": "Duration must be between 15 and 480 minutes",
+    "schedule_conflict": "This time overlaps another lesson or unavailable interval",
+    "schedule_event_not_found": "Schedule interval not found",
+    "schedule_event_cancelled": "Cancelled intervals cannot be edited",
 }

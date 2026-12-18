@@ -7,6 +7,7 @@ from app.families.repositories import FamilyRepositoryMixin
 from app.learning.repositories import LearningRepositoryMixin
 from app.reports.repositories import ReportRepositoryMixin
 from app.teaching.repositories import TeachingRepositoryMixin
+from app.teaching.schedule_repositories import ScheduleRepositoryMixin
 
 
 class SqlAlchemyRepository(
@@ -15,6 +16,7 @@ class SqlAlchemyRepository(
     FamilyRepositoryMixin,
     LearningRepositoryMixin,
     TeachingRepositoryMixin,
+    ScheduleRepositoryMixin,
     ReportRepositoryMixin,
 ):
     def __init__(self, db: Session):

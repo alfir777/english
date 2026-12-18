@@ -1,24 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BookOpenCheck, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { Session } from '@/entities/session';
 import type { DashboardData } from '@/entities/learner';
 import { LessonTile } from '@/entities/lesson';
+import type { Session } from '@/entities/session';
 import { useHomeworkSubmit } from '@/features/homework-submit';
+import { UpcomingLessons } from '@/features/schedule';
 import { ConnectionList } from '@/features/student-management';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import {
   EmptyState,
   ErrorView,
+  field,
   Label,
   Loading,
   Message,
   Pill,
-  WorkspaceHeading,
-  field,
   panel,
   primaryButton,
+  WorkspaceHeading,
 } from '@/shared/ui';
 
 export function LearnerDashboardPage({ session }: { session: Session }) {
@@ -129,6 +130,9 @@ export function LearnerDashboardPage({ session }: { session: Session }) {
       />
       <Message error={problem} success={message} />
       {session.user?.role === 'adult' && <ConnectionList session={session} />}
+      <div className="mb-5">
+        <UpcomingLessons audience="learner" />
+      </div>
       {assignmentsView ? (
         <section>
           <h2 className="mb-4 text-lg font-semibold">
