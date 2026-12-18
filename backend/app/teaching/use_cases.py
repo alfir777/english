@@ -1,9 +1,13 @@
+import hashlib
+
 from app.core.entities import User
 from app.core.errors import Forbidden, InvalidInput, NotFound
 from app.core.ports import PasswordHasher
 from app.core.rules import require_role, validate_lesson_fields
 from app.core.serializers import lesson_data, public_user
 from app.core.types import AppConfig
+from app.notifications.service import NotificationService
+from app.notifications.templates import NotificationType
 
 from .ports import TeachingRepository
 from .services import exercise_fields, lesson_fields
@@ -69,8 +73,14 @@ class TeacherService:
             raise NotFound("assignment_not_found")
         if not lesson or not lesson.published:
             raise InvalidInput("invalid_assignment")
-        self.repo.create_assignment(learner.id, teacher.id, lesson.id)
+        assignment_id = self.repo.create_assignment(learner.id, teacher.id, lesson.id)
         self.repo.commit()
+        NotificationService(self.repo).notify_user_and_parent(
+            learner, NotificationType.ASSIGNMENT_CREATED,
+            f"assignment:{assignment_id}:created",
+            {"lesson_title": lesson.title, "teacher_name": teacher.name},
+            "assignment", assignment_id,
+        )
 
     def feedback(self, teacher: User | None, assignment_id: int, feedback: str) -> None:
         teacher = require_role(teacher, "teacher")
@@ -79,6 +89,17 @@ class TeacherService:
             raise NotFound("assignment_not_found")
         self.repo.set_feedback(assignment.id, feedback.strip()[:5000])
         self.repo.commit()
+        def notify_feedback() -> None:
+            learner = self.repo.user(assignment.learner_id)
+            if learner and feedback.strip():
+                NotificationService(self.repo).notify_user_and_parent(
+                    learner, NotificationType.HOMEWORK_FEEDBACK,
+                    f"assignment:{assignment.id}:feedback:{hashlib.sha256(feedback.strip().encode()).hexdigest()[:24]}",
+                    {"lesson_title": assignment.lesson_title},
+                    "assignment", assignment.id,
+                )
+
+        NotificationService(self.repo).best_effort(notify_feedback)
 
     def toggle_signup(self, teacher: User | None, opened: bool) -> dict:
         teacher = require_role(teacher, "teacher")

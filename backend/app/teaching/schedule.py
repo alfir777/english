@@ -8,11 +8,15 @@ from app.core.entities import User
 from app.core.errors import Forbidden, InvalidInput, NotFound, Unauthenticated
 from app.core.rules import require_role
 from app.core.time import as_utc, utcnow
+from app.notifications.service import NotificationService
+from app.notifications.templates import NotificationType
 from app.teaching.entities import ScheduleEvent, StudentProfile
 from app.teaching.recurrence import build_rrule, occurrence_starts, recurrence_key
 
 
 class ScheduleRepository(Protocol):
+    def user(self, user_id: int) -> User | None: ...
+    def active_link(self, teacher_id: int, learner_id: int) -> bool: ...
     def student_profile(self, profile_id: int) -> StudentProfile | None: ...
     def student_profiles_for_account(self, account_id: int) -> list[StudentProfile]: ...
     def lock_teacher_schedule(self, teacher_id: int) -> None: ...
@@ -209,10 +213,12 @@ class ScheduleService:
         # Materialization can commit its own batch; reacquire serialization lock before checking.
         self.repo.lock_teacher_schedule(teacher.id)
         if recurrence and kind == "lesson":
-            return self._create_recurring(
+            result = self._create_recurring(
                 teacher.id, profile_id, title, notes, local_start, duration_minutes,
                 time_zone, recurrence,
             )
+            self._notify_profile(profile, teacher, result["id"], NotificationType.LESSON_SCHEDULED, local_start)
+            return result
         if self.repo.conflicting_schedule_event(teacher.id, start, end):
             raise InvalidInput("schedule_conflict")
         item = self.repo.create_schedule_event({
@@ -220,7 +226,35 @@ class ScheduleService:
             "kind": kind, "status": "active", "title": title, "notes": notes,
             "starts_at": start, "ends_at": end, "time_zone": time_zone,
         })
+        if kind == "lesson":
+            self._notify_profile(profile, teacher, item.id, NotificationType.LESSON_SCHEDULED, local_start)
         return event_data(item)
+
+    def _notify_profile(
+        self, profile: StudentProfile | None, teacher: User, event_id: int,
+        event_type: NotificationType, local_start: str,
+    ) -> None:
+        service = NotificationService(self.repo)
+
+        def send() -> None:
+            if (
+                not profile or not profile.account_id
+                or not self.repo.active_link(profile.tutor_id, profile.account_id)
+            ):
+                return
+            learner = self.repo.user(profile.account_id)
+            if learner:
+                service.notify_user_and_parent(
+                learner, event_type,
+                f"schedule:{event_id}:{event_type.value}:{local_start}",
+                    {
+                        "teacher_name": teacher.name,
+                        "student_name": profile.name,
+                        "date_label": local_start.replace("T", " "),
+                    }, "schedule_event", event_id,
+                )
+
+        service.best_effort(send)
 
     def _create_recurring(
         self, teacher_id: int, profile_id: int | None, title: str, notes: str,
@@ -345,6 +379,11 @@ class ScheduleService:
             )
         else:
             updated = self.repo.update_schedule_event(event_id, fields)
+        if item.kind == "lesson" and item.profile_id:
+            NotificationService(self.repo).best_effort(lambda: self._notify_profile(
+                self.repo.student_profile(item.profile_id), teacher, event_id,
+                NotificationType.LESSON_RESCHEDULED, local_start,
+            ))
         return event_data(updated)
 
     def cancel(self, actor: User | None, event_id: int) -> None:
@@ -358,3 +397,17 @@ class ScheduleService:
                 )
             else:
                 self.repo.update_schedule_event(event_id, {"status": "cancelled"})
+            if item.kind == "lesson" and item.profile_id:
+                def notify_cancelled() -> None:
+                    profile = self.repo.student_profile(item.profile_id)
+                    if profile and profile.account_id:
+                        learner = self.repo.user(profile.account_id)
+                        if learner:
+                            NotificationService(self.repo).notify_user_and_parent(
+                                learner, NotificationType.LESSON_CANCELLED,
+                                f"schedule:{event_id}:cancelled",
+                                {"teacher_name": teacher.name, "student_name": profile.name},
+                                "schedule_event", event_id,
+                            )
+
+                NotificationService(self.repo).best_effort(notify_cancelled)

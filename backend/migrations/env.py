@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 import app.admin.models  # noqa: F401
 import app.auth.models  # noqa: F401
 import app.learning.models  # noqa: F401
+import app.notifications.models  # noqa: F401
 import app.reports.models  # noqa: F401
 import app.teaching.models  # noqa: F401
 from app.core.config import get_settings
