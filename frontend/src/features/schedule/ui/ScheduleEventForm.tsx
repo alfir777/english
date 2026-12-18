@@ -1,7 +1,7 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { ScheduleEvent } from '@/entities/schedule';
 import type { StudentProfile } from '@/entities/student-profile';
-import { useUi } from '@/shared/i18n';
+import { useLanguage, useUi } from '@/shared/i18n';
 import { field, Label, Message, primaryButton, Select } from '@/shared/ui';
 import { localDateTime } from '../model/dates';
 
@@ -12,7 +12,20 @@ export type ScheduleValues = {
   local_start: string;
   duration_minutes: number;
   time_zone: string;
+  recurrence?: {
+    frequency: string;
+    interval: number;
+    weekdays: string[];
+    end_type: string;
+    end_date?: string;
+    count?: number;
+  } | null;
 };
+
+const weekdayOptions = [
+  ['MO', 'Пн', 'Mon'], ['TU', 'Вт', 'Tue'], ['WE', 'Ср', 'Wed'],
+  ['TH', 'Чт', 'Thu'], ['FR', 'Пт', 'Fri'], ['SA', 'Сб', 'Sat'], ['SU', 'Вс', 'Sun'],
+];
 
 export function ScheduleEventForm({
   kind,
@@ -40,9 +53,14 @@ export function ScheduleEventForm({
   onSubmit: (values: ScheduleValues) => void;
 }) {
   const t = useUi();
+  const { language } = useLanguage();
   const activeStudents = students.filter((student) => !student.archived);
   const canCreateLesson =
     kind !== 'lesson' || !!activeStudents.length || !!event;
+  const [repeat, setRepeat] = useState('none');
+  const [weekdays, setWeekdays] = useState<string[]>([]);
+  const [endType, setEndType] = useState('never');
+  const [startValue, setStartValue] = useState(event ? localDateTime(event.starts_at, timeZone) : initialStart || `${day}T10:00`);
 
   function submit(eventForm: FormEvent<HTMLFormElement>) {
     eventForm.preventDefault();
@@ -57,6 +75,14 @@ export function ScheduleEventForm({
       local_start: String(values.get('local_start') || ''),
       duration_minutes: Number(values.get('duration_minutes')),
       time_zone: String(values.get('time_zone') || ''),
+      recurrence: repeat === 'none' ? null : {
+        frequency: repeat === 'daily' ? 'DAILY' : repeat === 'weekly' || repeat === 'biweekly' ? 'WEEKLY' : 'MONTHLY',
+        interval: repeat === 'biweekly' ? 2 : 1,
+        weekdays: repeat === 'weekly' || repeat === 'biweekly' ? weekdays : [],
+        end_type: endType,
+        end_date: endType === 'date' ? String(values.get('recurrence_end_date') || '') : undefined,
+        count: endType === 'count' ? Number(values.get('recurrence_count')) : undefined,
+      },
     });
   }
 
@@ -109,11 +135,8 @@ export function ScheduleEventForm({
           className={field}
           name="local_start"
           type="datetime-local"
-          defaultValue={
-            event
-              ? localDateTime(event.starts_at, timeZone)
-              : initialStart || `${day}T10:00`
-          }
+          defaultValue={startValue}
+          onChange={(change) => setStartValue(change.currentTarget.value)}
           required
         />
       </Label>
@@ -131,6 +154,45 @@ export function ScheduleEventForm({
         </Label>
       </div>
       <input type="hidden" name="time_zone" value={timeZone} />
+      {kind === 'lesson' && !event && <section className="grid gap-3 rounded-xl border border-stone-200 p-3 dark:border-slate-700">
+        <Label title={t('Повторение')}>
+          <Select ariaLabel={t('Повторение')} value={repeat}
+            onValueChange={setRepeat} options={[
+              { value: 'none', label: t('Не повторять') },
+              { value: 'daily', label: t('Каждый день') },
+              { value: 'weekly', label: t('Каждую неделю') },
+              { value: 'biweekly', label: t('Каждые две недели') },
+              { value: 'monthly', label: t('Каждый месяц') },
+            ]} />
+        </Label>
+        {(repeat === 'weekly' || repeat === 'biweekly') && <div>
+          <span className="mb-1 block text-sm font-medium">{t('Дни недели')}</span>
+          <div className="flex flex-wrap gap-1.5">{weekdayOptions.map(([code, ru, en]) => {
+            const active = weekdays.includes(code);
+            return <button key={code} type="button" aria-pressed={active}
+              onClick={() => setWeekdays(active ? weekdays.filter((day) => day !== code) : [...weekdays, code])}
+              className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${active ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-stone-200 hover:bg-stone-50 dark:border-slate-700 dark:hover:bg-slate-800'}`}>
+              {language === 'ru' ? ru : en}
+            </button>;
+          })}</div>
+        </div>}
+        {repeat !== 'none' && <>
+          <Label title={t('Окончание повторения')}>
+            <Select ariaLabel={t('Окончание повторения')} value={endType}
+              onValueChange={setEndType} options={[
+                { value: 'never', label: t('Без даты окончания') },
+                { value: 'date', label: t('До определённой даты') },
+                { value: 'count', label: t('После указанного количества занятий') },
+              ]} />
+          </Label>
+          {endType === 'date' && <Label title={t('Дата окончания')}><input className={field} name="recurrence_end_date" type="date" min={day} required /></Label>}
+          {endType === 'count' && <Label title={t('Количество занятий')}><input className={field} name="recurrence_count" type="number" min={2} max={500} defaultValue={12} required /></Label>}
+          <p className="text-xs text-stone-500 dark:text-slate-400">{repeat === 'daily' ? t('Каждый день') : repeat === 'monthly' ? t('Каждый месяц') : weekdays.length ? `${repeat === 'biweekly' ? t('Каждые две недели') : t('Каждую неделю')} ${weekdays.map((code) => {
+            const day = weekdayOptions.find(([value]) => value === code);
+            return day ? (language === 'ru' ? day[1] : day[2]) : code;
+          }).join(', ')}` : t('Выберите дни недели')} · {startValue.slice(11, 16)}</p>
+        </>}
+      </section>}
       <Label title={t('Заметка для себя')}>
         <textarea
           className={field}

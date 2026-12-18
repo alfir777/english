@@ -49,3 +49,5 @@ class ScheduleEvent:
     time_zone: str
     student_name: str | None = None
     teacher_name: str | None = None
+    recurrence_series_id: int | None = None
+    recurrence_key: str | None = None

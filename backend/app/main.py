@@ -7,7 +7,7 @@ from pathlib import Path
 import sentry_sdk
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.logging import LoggingIntegration
 from starlette.middleware.sessions import SessionMiddleware
@@ -19,9 +19,11 @@ from app.core.errors import (
     ApplicationError,
     Forbidden,
     NotFound,
+    ScheduleConflict,
     Unauthenticated,
     Unavailable,
 )
+from app.core.i18n import message_for, preferred_language
 from app.dependencies import get_repo
 from app.families import api as families_api
 from app.http import localized_error
@@ -81,6 +83,21 @@ def application_error_handler(request: Request, error: ApplicationError):
         status = 404
     elif isinstance(error, Unavailable):
         status = 503
+    if isinstance(error, ScheduleConflict):
+        language = preferred_language(request.headers.get("accept-language"))
+        ranges = "; ".join(
+            f'{item.get("requested_start", item.get("starts_at"))}–'
+            f'{item.get("requested_end", item.get("ends_at"))}'
+            for item in error.conflicts[:8]
+        )
+        return JSONResponse(
+            {
+                "detail": f'{message_for("schedule_conflict", language)}: {ranges}' if ranges else message_for("schedule_conflict", language),
+                "conflicts": error.conflicts,
+            },
+            status_code=status,
+            headers={"Content-Language": language, "Vary": "Accept-Language"},
+        )
     return localized_error(request, str(error), status)
 
 

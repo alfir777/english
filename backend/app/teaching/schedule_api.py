@@ -49,6 +49,7 @@ def create_event(
         user, kind=body.kind, profile_id=body.profile_id,
         title=body.title, notes=body.notes, local_start=body.local_start,
         duration_minutes=body.duration_minutes, time_zone=body.time_zone,
+        recurrence=body.recurrence.model_dump() if body.recurrence else None,
     )
     return localized_response(request, "changes_saved", {"event": event})
 

@@ -9,15 +9,21 @@ from app.core.errors import Forbidden, InvalidInput, NotFound, Unauthenticated
 from app.core.rules import require_role
 from app.core.time import as_utc, utcnow
 from app.teaching.entities import ScheduleEvent, StudentProfile
+from app.teaching.recurrence import build_rrule, occurrence_starts, recurrence_key
 
 
 class ScheduleRepository(Protocol):
     def student_profile(self, profile_id: int) -> StudentProfile | None: ...
+    def student_profiles_for_account(self, account_id: int) -> list[StudentProfile]: ...
     def lock_teacher_schedule(self, teacher_id: int) -> None: ...
     def conflicting_schedule_event(
         self, teacher_id: int, starts_at: datetime, ends_at: datetime,
         exclude_id: int | None = None,
     ) -> bool: ...
+    def schedule_conflicts(
+        self, teacher_id: int, starts_at: datetime, ends_at: datetime,
+        exclude_id: int | None = None,
+    ) -> list[dict]: ...
     def schedule_event(self, event_id: int) -> ScheduleEvent | None: ...
     def teacher_schedule_events(
         self, teacher_id: int, starts_at: datetime, ends_at: datetime,
@@ -33,6 +39,12 @@ class ScheduleRepository(Protocol):
     ) -> list[ScheduleEvent]: ...
     def create_schedule_event(self, fields: dict) -> ScheduleEvent: ...
     def update_schedule_event(self, event_id: int, fields: dict) -> ScheduleEvent: ...
+    def active_recurring_series(self, teacher_id: int) -> list[dict]: ...
+    def create_recurring_series(self, fields: dict, occurrences: list[dict]) -> ScheduleEvent: ...
+    def materialize_recurring_occurrences(self, series_id: int, occurrences: list[dict]) -> None: ...
+    def save_recurring_exception(self, series_id: int, key: str, action: str, starts_at: datetime | None = None, ends_at: datetime | None = None) -> None: ...
+    def update_occurrence_with_exception(self, event_id: int, fields: dict, series_id: int, key: str, action: str, starts_at: datetime | None = None, ends_at: datetime | None = None) -> ScheduleEvent: ...
+    def cancel_occurrence_with_exception(self, event_id: int, series_id: int, key: str) -> None: ...
 
 
 def zone(name: str) -> ZoneInfo:
@@ -65,6 +77,19 @@ def local_to_utc(value: str, time_zone: str) -> datetime:
     return choices.pop()
 
 
+def recurring_local_to_utc(value: datetime, time_zone: str) -> datetime | None:
+    """Map RFC recurrence wall time; omit DST gaps and choose the first fold."""
+    tz = zone(time_zone)
+    choices = {
+        candidate.astimezone(timezone.utc)
+        for fold in (0, 1)
+        if (
+            candidate := value.replace(tzinfo=tz, fold=fold)
+        ).astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None) == value
+    }
+    return min(choices) if choices else None
+
+
 def event_data(item: ScheduleEvent, *, learner: bool = False) -> dict:
     start = as_utc(item.starts_at).astimezone(timezone.utc)
     end = as_utc(item.ends_at).astimezone(timezone.utc)
@@ -73,6 +98,7 @@ def event_data(item: ScheduleEvent, *, learner: bool = False) -> dict:
         "title": item.title, "starts_at": start.isoformat(),
         "ends_at": end.isoformat(), "time_zone": item.time_zone,
         "duration_minutes": int((end - start).total_seconds() // 60),
+        "is_recurring": item.recurrence_series_id is not None,
     }
     if learner:
         result["teacher_name"] = item.teacher_name
@@ -109,6 +135,7 @@ class ScheduleService:
     ) -> list[dict]:
         teacher = require_role(actor, "teacher")
         start, end = self._range(date_from, date_to, time_zone)
+        self._materialize(teacher.id, start, end)
         return [
             event_data(item)
             for item in self.repo.teacher_schedule_events(teacher.id, start, end)
@@ -118,6 +145,8 @@ class ScheduleService:
         teacher = require_role(actor, "teacher")
         if not 1 <= limit <= 20:
             raise InvalidInput("invalid_schedule_range")
+        now = utcnow()
+        self._materialize(teacher.id, now, now + timedelta(days=180))
         return [
             event_data(item)
             for item in self.repo.upcoming_teacher_lessons(teacher.id, utcnow(), limit)
@@ -131,6 +160,7 @@ class ScheduleService:
         if actor.role not in {"adult", "child"}:
             raise Forbidden("role_required")
         start, end = self._range(date_from, date_to, time_zone)
+        self._materialize(actor.id, start, end)
         return [
             event_data(item, learner=True)
             for item in self.repo.learner_schedule_events(actor.id, start, end)
@@ -143,6 +173,9 @@ class ScheduleService:
             raise Forbidden("role_required")
         if not 1 <= limit <= 20:
             raise InvalidInput("invalid_schedule_range")
+        now = utcnow()
+        # Series belong to a tutor; only series tied to this learner profile are expanded.
+        self._materialize_for_learner(actor.id, now, now + timedelta(days=180))
         return [
             event_data(item, learner=True)
             for item in self.repo.upcoming_learner_lessons(actor.id, utcnow(), limit)
@@ -151,7 +184,7 @@ class ScheduleService:
     def create(
         self, actor: User | None, *, kind: str, profile_id: int | None,
         title: str, notes: str, local_start: str, duration_minutes: int,
-        time_zone: str,
+        time_zone: str, recurrence: dict | None = None,
     ) -> dict:
         teacher = require_role(actor, "teacher")
         if kind not in {"lesson", "blocked"}:
@@ -172,6 +205,14 @@ class ScheduleService:
         start = local_to_utc(local_start, time_zone)
         end = start + timedelta(minutes=duration_minutes)
         self.repo.lock_teacher_schedule(teacher.id)
+        self._materialize(teacher.id, start, end + timedelta(days=365))
+        # Materialization can commit its own batch; reacquire serialization lock before checking.
+        self.repo.lock_teacher_schedule(teacher.id)
+        if recurrence and kind == "lesson":
+            return self._create_recurring(
+                teacher.id, profile_id, title, notes, local_start, duration_minutes,
+                time_zone, recurrence,
+            )
         if self.repo.conflicting_schedule_event(teacher.id, start, end):
             raise InvalidInput("schedule_conflict")
         item = self.repo.create_schedule_event({
@@ -180,6 +221,100 @@ class ScheduleService:
             "starts_at": start, "ends_at": end, "time_zone": time_zone,
         })
         return event_data(item)
+
+    def _create_recurring(
+        self, teacher_id: int, profile_id: int | None, title: str, notes: str,
+        local_start: str, duration_minutes: int, time_zone: str, recurrence: dict,
+    ) -> dict:
+        try:
+            start_local = datetime.fromisoformat(local_start)
+            frequency = str(recurrence["frequency"]).upper()
+            interval = int(recurrence.get("interval", 1))
+            weekdays = list(recurrence.get("weekdays") or [])
+            end_type = recurrence.get("end_type", "never")
+            end_date = date.fromisoformat(recurrence["end_date"]) if recurrence.get("end_date") else None
+            count = int(recurrence["count"]) if recurrence.get("count") else None
+        except (KeyError, TypeError, ValueError) as error:
+            raise InvalidInput("invalid_recurrence") from error
+        if frequency not in {"DAILY", "WEEKLY", "MONTHLY"} or interval not in {1, 2}:
+            raise InvalidInput("invalid_recurrence")
+        if frequency != "WEEKLY" and interval != 1:
+            raise InvalidInput("invalid_recurrence")
+        if frequency == "WEEKLY" and (
+            not weekdays or len(set(weekdays)) != len(weekdays)
+            or not set(weekdays) <= {"MO", "TU", "WE", "TH", "FR", "SA", "SU"}
+        ):
+            raise InvalidInput("invalid_recurrence")
+        if end_type not in {"never", "date", "count"}:
+            raise InvalidInput("invalid_recurrence")
+        if (end_type == "date") != (end_date is not None) or (end_type == "count") != (count is not None):
+            raise InvalidInput("invalid_recurrence")
+        if end_date and (end_date < start_local.date() or end_date > start_local.date() + timedelta(days=3660)):
+            raise InvalidInput("invalid_recurrence")
+        if count and not 2 <= count <= 500:
+            raise InvalidInput("invalid_recurrence")
+        rule = build_rrule(frequency, interval, weekdays, end_date, count)
+        local_limit = min(start_local + timedelta(days=365), datetime.combine(end_date + timedelta(days=1), time.min) if end_date else start_local + timedelta(days=365))
+        starts = occurrence_starts(start_local, rule, start_local, local_limit)
+        if count is not None:
+            starts = starts[:count]
+        if not starts:
+            raise InvalidInput("invalid_recurrence")
+        occurrences = []
+        for local in starts:
+            utc_start = recurring_local_to_utc(local, time_zone)
+            if utc_start is None:
+                # RFC 5545 omits nonexistent local times (for example, a DST gap).
+                continue
+            occurrences.append({
+                "teacher_id": teacher_id, "profile_id": profile_id,
+                "kind": "lesson", "status": "active", "title": title,
+                "notes": notes, "starts_at": utc_start,
+                "ends_at": utc_start + timedelta(minutes=duration_minutes),
+                "time_zone": time_zone,
+                "recurrence_key": recurrence_key(local),
+            })
+        if not occurrences:
+            raise InvalidInput("invalid_recurrence")
+        fields = {
+            "teacher_id": teacher_id, "profile_id": profile_id,
+            "title": title, "notes": notes, "time_zone": time_zone,
+            "local_start": start_local, "duration_minutes": duration_minutes,
+            "rrule": rule, "interval": interval,
+            "ends_at": datetime.combine(end_date, time.max) if end_date else None,
+            "count": count, "active": True,
+            "materialized_through": max(row["starts_at"] for row in occurrences),
+        }
+        return event_data(self.repo.create_recurring_series(fields, occurrences))
+
+    def _materialize(self, teacher_id: int, start: datetime, end: datetime) -> None:
+        series_reader = getattr(self.repo, "active_recurring_series", None)
+        if series_reader is None:
+            return
+        if (end - start).days > 366:
+            raise InvalidInput("invalid_schedule_range")
+        for series in series_reader(teacher_id):
+            tz = zone(series["time_zone"])
+            local_from = start.astimezone(tz).replace(tzinfo=None)
+            local_to = end.astimezone(tz).replace(tzinfo=None)
+            starts = occurrence_starts(series["local_start"], series["rrule"], local_from, local_to)
+            values = []
+            for local in starts:
+                instant = recurring_local_to_utc(local, series["time_zone"])
+                if instant is None:
+                    continue
+                values.append({
+                    "teacher_id": teacher_id, "profile_id": series["profile_id"],
+                    "kind": "lesson", "status": "active", "title": series["title"],
+                    "notes": series["notes"], "starts_at": instant,
+                    "ends_at": instant + timedelta(minutes=series["duration_minutes"]),
+                    "time_zone": series["time_zone"], "recurrence_key": recurrence_key(local),
+                })
+            self.repo.materialize_recurring_occurrences(series["id"], values)
+
+    def _materialize_for_learner(self, account_id: int, start: datetime, end: datetime) -> None:
+        for profile in self.repo.student_profiles_for_account(account_id):
+            self._materialize(profile.tutor_id, start, end)
 
     def move(
         self, actor: User | None, event_id: int, *, local_start: str,
@@ -199,10 +334,17 @@ class ScheduleService:
             raise InvalidInput("schedule_event_cancelled")
         if self.repo.conflicting_schedule_event(teacher.id, start, end, event_id):
             raise InvalidInput("schedule_conflict")
-        updated = self.repo.update_schedule_event(event_id, {
+        fields = {
             "starts_at": start, "ends_at": end, "time_zone": time_zone,
             "title": title, "notes": notes,
-        })
+        }
+        if item.recurrence_series_id and item.recurrence_key:
+            updated = self.repo.update_occurrence_with_exception(
+                event_id, fields, item.recurrence_series_id, item.recurrence_key,
+                "moved", start, end,
+            )
+        else:
+            updated = self.repo.update_schedule_event(event_id, fields)
         return event_data(updated)
 
     def cancel(self, actor: User | None, event_id: int) -> None:
@@ -210,4 +352,9 @@ class ScheduleService:
         self.repo.lock_teacher_schedule(teacher.id)
         item = self._owned_event(teacher.id, event_id)
         if item.status == "active":
-            self.repo.update_schedule_event(event_id, {"status": "cancelled"})
+            if item.recurrence_series_id and item.recurrence_key:
+                self.repo.cancel_occurrence_with_exception(
+                    event_id, item.recurrence_series_id, item.recurrence_key,
+                )
+            else:
+                self.repo.update_schedule_event(event_id, {"status": "cancelled"})
