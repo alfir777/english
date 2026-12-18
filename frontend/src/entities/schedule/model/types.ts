@@ -11,6 +11,7 @@ export type ScheduleEvent = {
   student_name?: string | null;
   teacher_name?: string | null;
   notes?: string;
+  is_recurring?: boolean;
 };
 
 export type ScheduleList = { events: ScheduleEvent[] };

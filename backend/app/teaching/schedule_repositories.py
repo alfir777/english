@@ -6,9 +6,11 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.models import UserModel
-from app.core.errors import InvalidInput
-from app.teaching.entities import ScheduleEvent
+from app.core.errors import InvalidInput, ScheduleConflict
+from app.teaching.entities import ScheduleEvent, StudentProfile
 from app.teaching.models import (
+    RecurringLessonExceptionModel,
+    RecurringLessonSeriesModel,
     ScheduleEventModel,
     StudentProfileModel,
     TutorStudentLinkModel,
@@ -25,10 +27,23 @@ def event_value(
         kind=item.kind, status=item.status, title=item.title, notes=item.notes,
         starts_at=item.starts_at, ends_at=item.ends_at, time_zone=item.time_zone,
         student_name=student_name, teacher_name=teacher_name,
+        recurrence_series_id=item.recurrence_series_id,
+        recurrence_key=item.recurrence_key,
     )
 
 
 class ScheduleRepositoryMixin:
+    def student_profiles_for_account(self, account_id: int) -> list[StudentProfile]:
+        rows = self.db.scalars(select(StudentProfileModel).where(
+            StudentProfileModel.account_id == account_id,
+            StudentProfileModel.archived.is_(False),
+        )).all()
+        return [StudentProfile(
+            id=row.id, tutor_id=row.tutor_id, account_id=row.account_id,
+            name=row.name, level=row.level, notes=row.notes,
+            archived=row.archived, created_at=row.created_at,
+        ) for row in rows]
+
     def lock_teacher_schedule(self, teacher_id: int) -> None:
         # A row write serializes overlap checks for this teacher on PostgreSQL and SQLite.
         self.db.execute(
@@ -39,7 +54,13 @@ class ScheduleRepositoryMixin:
         self, teacher_id: int, starts_at: datetime, ends_at: datetime,
         exclude_id: int | None = None,
     ) -> bool:
-        query = select(ScheduleEventModel.id).where(
+        return bool(self.schedule_conflicts(teacher_id, starts_at, ends_at, exclude_id))
+
+    def schedule_conflicts(
+        self, teacher_id: int, starts_at: datetime, ends_at: datetime,
+        exclude_id: int | None = None,
+    ) -> list[dict]:
+        query = select(ScheduleEventModel).where(
             ScheduleEventModel.teacher_id == teacher_id,
             ScheduleEventModel.status == "active",
             ScheduleEventModel.starts_at < ends_at,
@@ -47,7 +68,11 @@ class ScheduleRepositoryMixin:
         )
         if exclude_id is not None:
             query = query.where(ScheduleEventModel.id != exclude_id)
-        return self.db.scalar(query.limit(1)) is not None
+        rows = self.db.scalars(query.order_by(ScheduleEventModel.starts_at)).all()
+        return [{
+            "starts_at": item.starts_at.isoformat(), "ends_at": item.ends_at.isoformat(),
+            "title": item.title,
+        } for item in rows]
 
     def schedule_event(self, event_id: int) -> ScheduleEvent | None:
         item = self.db.get(ScheduleEventModel, event_id)
@@ -138,6 +163,141 @@ class ScheduleRepositoryMixin:
         self.db.add(item)
         self.commit_schedule()
         return event_value(item)
+
+    def active_recurring_series(self, teacher_id: int) -> list[dict]:
+        rows = self.db.scalars(select(RecurringLessonSeriesModel).where(
+            RecurringLessonSeriesModel.teacher_id == teacher_id,
+            RecurringLessonSeriesModel.active.is_(True),
+        )).all()
+        return [{
+            "id": row.id, "teacher_id": row.teacher_id, "profile_id": row.profile_id,
+            "title": row.title, "notes": row.notes, "time_zone": row.time_zone,
+            "local_start": row.local_start, "duration_minutes": row.duration_minutes,
+            "rrule": row.rrule, "materialized_through": row.materialized_through,
+        } for row in rows]
+
+    def create_recurring_series(self, fields: dict, occurrences: list[dict]) -> ScheduleEvent:
+        self.lock_teacher_schedule(fields["teacher_id"])
+        for occurrence in occurrences:
+            conflicts = self.schedule_conflicts(
+                fields["teacher_id"], occurrence["starts_at"], occurrence["ends_at"],
+            )
+            if conflicts:
+                self.db.rollback()
+                raise ScheduleConflict([{
+                    **conflict,
+                    "requested_start": occurrence["starts_at"].isoformat(),
+                    "requested_end": occurrence["ends_at"].isoformat(),
+                } for conflict in conflicts])
+        series = RecurringLessonSeriesModel(**fields)
+        self.db.add(series)
+        self.db.flush()
+        items = []
+        for occurrence in occurrences:
+            item = ScheduleEventModel(**occurrence, recurrence_series_id=series.id)
+            self.db.add(item)
+            items.append(item)
+        self.commit_schedule()
+        return event_value(items[0])
+
+    def materialize_recurring_occurrences(self, series_id: int, occurrences: list[dict]) -> None:
+        if not occurrences:
+            return
+        series = self.db.get(RecurringLessonSeriesModel, series_id)
+        if not series or not series.active:
+            return
+        self.lock_teacher_schedule(series.teacher_id)
+        keys = [item["recurrence_key"] for item in occurrences]
+        existing = set(self.db.scalars(select(ScheduleEventModel.recurrence_key).where(
+            ScheduleEventModel.recurrence_series_id == series_id,
+            ScheduleEventModel.recurrence_key.in_(keys),
+        )).all())
+        exceptions = {row.recurrence_key: row for row in self.db.scalars(select(
+            RecurringLessonExceptionModel
+        ).where(
+            RecurringLessonExceptionModel.series_id == series_id,
+            RecurringLessonExceptionModel.recurrence_key.in_(keys),
+        )).all()}
+        additions = []
+        conflicts = []
+        for occurrence in occurrences:
+            key = occurrence["recurrence_key"]
+            if key in existing:
+                continue
+            exception = exceptions.get(key)
+            if exception and exception.action == "cancelled":
+                continue
+            values = {**occurrence, "recurrence_series_id": series_id}
+            if exception and exception.action == "moved":
+                values["starts_at"], values["ends_at"] = exception.starts_at, exception.ends_at
+            conflicts.extend({
+                **conflict, "requested_start": values["starts_at"].isoformat(),
+                "requested_end": values["ends_at"].isoformat(),
+            } for conflict in self.schedule_conflicts(
+                series.teacher_id, values["starts_at"], values["ends_at"],
+            ))
+            additions.append(ScheduleEventModel(**values))
+        if conflicts:
+            raise ScheduleConflict(conflicts)
+        self.db.add_all(additions)
+        try:
+            self.commit_schedule()
+        except InvalidInput:
+            raise
+        if occurrences:
+            series.materialized_through = max(item["starts_at"] for item in occurrences)
+            self.db.commit()
+
+    def recurring_exception(self, series_id: int, key: str) -> RecurringLessonExceptionModel | None:
+        return self.db.scalar(select(RecurringLessonExceptionModel).where(
+            RecurringLessonExceptionModel.series_id == series_id,
+            RecurringLessonExceptionModel.recurrence_key == key,
+        ))
+
+    def save_recurring_exception(
+        self, series_id: int, key: str, action: str,
+        starts_at: datetime | None = None, ends_at: datetime | None = None,
+    ) -> None:
+        row = self.recurring_exception(series_id, key)
+        if row is None:
+            row = RecurringLessonExceptionModel(
+                series_id=series_id, recurrence_key=key, action=action,
+                starts_at=starts_at, ends_at=ends_at,
+            )
+            self.db.add(row)
+        else:
+            row.action, row.starts_at, row.ends_at = action, starts_at, ends_at
+        self.db.commit()
+
+    def update_occurrence_with_exception(
+        self, event_id: int, fields: dict, series_id: int, key: str,
+        action: str, starts_at: datetime | None = None, ends_at: datetime | None = None,
+    ) -> ScheduleEvent:
+        item = self.db.get(ScheduleEventModel, event_id)
+        for name, value in fields.items():
+            setattr(item, name, value)
+        row = self.recurring_exception(series_id, key)
+        if row is None:
+            self.db.add(RecurringLessonExceptionModel(
+                series_id=series_id, recurrence_key=key, action=action,
+                starts_at=starts_at, ends_at=ends_at,
+            ))
+        else:
+            row.action, row.starts_at, row.ends_at = action, starts_at, ends_at
+        self.commit_schedule()
+        return event_value(item)
+
+    def cancel_occurrence_with_exception(self, event_id: int, series_id: int, key: str) -> None:
+        item = self.db.get(ScheduleEventModel, event_id)
+        item.status = "cancelled"
+        row = self.recurring_exception(series_id, key)
+        if row is None:
+            self.db.add(RecurringLessonExceptionModel(
+                series_id=series_id, recurrence_key=key, action="cancelled",
+            ))
+        else:
+            row.action, row.starts_at, row.ends_at = "cancelled", None, None
+        self.commit_schedule()
 
     def update_schedule_event(self, event_id: int, fields: dict) -> ScheduleEvent:
         item = self.db.get(ScheduleEventModel, event_id)

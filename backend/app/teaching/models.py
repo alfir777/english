@@ -102,6 +102,7 @@ class ScheduleEventModel(Base):
         CheckConstraint("status IN ('active', 'cancelled')", name="ck_schedule_event_status"),
         CheckConstraint("ends_at > starts_at", name="ck_schedule_event_times"),
         Index("ix_schedule_events_teacher_interval", "teacher_id", "starts_at", "ends_at"),
+        UniqueConstraint("recurrence_series_id", "recurrence_key", name="uq_schedule_occurrence"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -114,4 +115,47 @@ class ScheduleEventModel(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
+    recurrence_series_id: Mapped[int | None] = mapped_column(ForeignKey("recurring_lesson_series.id"))
+    recurrence_key: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecurringLessonSeriesModel(Base):
+    __tablename__ = "recurring_lesson_series"
+    __table_args__ = (
+        CheckConstraint("interval > 0", name="ck_recurring_series_interval"),
+        CheckConstraint("duration_minutes BETWEEN 15 AND 480", name="ck_recurring_series_duration"),
+        CheckConstraint("(ends_at IS NULL) OR (count IS NULL)", name="ck_recurring_series_end_mode"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    time_zone: Mapped[str] = mapped_column(String(64), nullable=False)
+    local_start: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(nullable=False)
+    rrule: Mapped[str] = mapped_column(String(500), nullable=False)
+    interval: Mapped[int] = mapped_column(nullable=False, default=1)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime())
+    count: Mapped[int | None] = mapped_column()
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    materialized_through: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecurringLessonExceptionModel(Base):
+    __tablename__ = "recurring_lesson_exceptions"
+    __table_args__ = (
+        UniqueConstraint("series_id", "recurrence_key", name="uq_recurring_exception"),
+        CheckConstraint("action IN ('cancelled', 'moved')", name="ck_recurring_exception_action"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    series_id: Mapped[int] = mapped_column(ForeignKey("recurring_lesson_series.id", ondelete="CASCADE"), nullable=False)
+    recurrence_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

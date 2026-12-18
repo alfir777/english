@@ -8,7 +8,7 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
 import '@fullcalendar/react/themes/breezy/palettes/emerald.css';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Repeat } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ScheduleEvent, ScheduleList } from '@/entities/schedule';
@@ -263,11 +263,13 @@ export function TeacherSchedulePage({ session }: { session: Session }) {
               end: pendingEvent?.id === event.id ? pendingEvent.end : event.ends_at,
               title: event.student_name || t('Недоступно'),
               className: event.kind === 'blocked' ? 'schedule-blocked' : 'schedule-lesson',
+              extendedProps: { isRecurring: event.is_recurring },
             }))}
             eventContent={(info) => {
               const { start, end, duration } = eventDisplayTime(info.event.start, info.event.end, timeZone);
               return (
                 <span className={`schedule-event-content ${duration >= 45 && info.view.type !== 'dayGridMonth' ? 'schedule-tall-event' : ''} ${info.view.type === 'dayGridMonth' ? 'schedule-month-event' : ''}`} title={`${info.event.title} · ${start}–${end}`}>
+                  {info.event.extendedProps.isRecurring && <Repeat size={12} aria-label={t('Повторяющееся занятие')} />}
                   <strong>{info.event.title}</strong>
                   {start && end && <span>{duration < 45 ? start : `${start}–${end}`}</span>}
                 </span>

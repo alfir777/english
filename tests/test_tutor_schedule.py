@@ -1,6 +1,6 @@
 """Teacher calendars keep local cards and enforce interval ownership."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine
@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import UserModel
 from app.core.database import Base
-from app.core.errors import Forbidden, InvalidInput, NotFound
+from app.core.errors import Forbidden, InvalidInput, NotFound, ScheduleConflict
 from app.repositories import SqlAlchemyRepository
-from app.teaching.schedule import ScheduleService, local_to_utc
+from app.teaching.schedule import ScheduleService, local_to_utc, recurring_local_to_utc
 from app.teaching.students import StudentService
 
 
@@ -112,3 +112,89 @@ def test_local_time_rejects_dst_gaps_and_ambiguity():
         local_to_utc("2026-11-01T01:30", "America/New_York")
     with pytest.raises(InvalidInput, match="invalid_time_zone"):
         local_to_utc("2026-12-18T10:00", "Nowhere/Invalid")
+    assert recurring_local_to_utc(
+        datetime(2026, 11, 1, 1, 30), "America/New_York",
+    ) == datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc)
+    assert recurring_local_to_utc(
+        datetime(2026, 3, 8, 2, 30), "America/New_York",
+    ) is None
+
+
+def test_recurring_lessons_materialize_idempotently_and_keep_occurrence_exceptions():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        tutor_model = UserModel(name="Tutor", role="teacher", password_hash="unused")
+        db.add(tutor_model)
+        db.commit()
+        repo = SqlAlchemyRepository(db)
+        tutor = repo.user(tutor_model.id)
+        student = StudentService(repo).create(tutor, "Learner", "A1", "")
+        schedule = ScheduleService(repo)
+        first = schedule.create(
+            tutor, kind="lesson", profile_id=student["id"], title="Grammar",
+            notes="", local_start="2026-12-21T15:00", duration_minutes=60,
+            time_zone="Asia/Yekaterinburg",
+            recurrence={
+                "frequency": "WEEKLY", "interval": 1, "weekdays": ["MO"],
+                "end_type": "count", "count": 3,
+            },
+        )
+        assert first["is_recurring"] is True
+        items = schedule.teacher_calendar(
+            tutor, date(2026, 12, 21), date(2027, 1, 12), "Asia/Yekaterinburg",
+        )
+        assert len(items) == 3
+        assert all(item["is_recurring"] for item in items)
+        schedule.teacher_calendar(
+            tutor, date(2026, 12, 21), date(2027, 1, 12), "Asia/Yekaterinburg",
+        )
+        assert len(repo.teacher_schedule_events(
+            tutor.id, local_to_utc("2026-12-21T00:00", "Asia/Yekaterinburg"),
+            local_to_utc("2027-01-12T00:00", "Asia/Yekaterinburg"),
+        )) == 3
+        schedule.move(
+            tutor, items[0]["id"], title="Grammar", notes="",
+            local_start="2026-12-21T16:00", duration_minutes=45,
+            time_zone="Asia/Yekaterinburg",
+        )
+        moved = schedule.teacher_calendar(
+            tutor, date(2026, 12, 21), date(2026, 12, 22), "Asia/Yekaterinburg",
+        )
+        assert moved[0]["starts_at"].startswith("2026-12-21T11:00:00")
+        schedule.cancel(tutor, items[1]["id"])
+        cancelled = schedule.teacher_calendar(
+            tutor, date(2026, 12, 28), date(2026, 12, 29), "Asia/Yekaterinburg",
+        )
+        assert cancelled[0]["status"] == "cancelled"
+    engine.dispose()
+
+
+def test_recurring_series_reports_conflicting_occurrence_dates():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        model = UserModel(name="Tutor", role="teacher", password_hash="unused")
+        db.add(model)
+        db.commit()
+        repo = SqlAlchemyRepository(db)
+        tutor = repo.user(model.id)
+        profile = StudentService(repo).create(tutor, "Learner", "A1", "")
+        schedule = ScheduleService(repo)
+        schedule.create(
+            tutor, kind="blocked", profile_id=None, title="Unavailable", notes="",
+            local_start="2026-12-28T15:00", duration_minutes=60,
+            time_zone="Asia/Yekaterinburg",
+        )
+        with pytest.raises(ScheduleConflict) as error:
+            schedule.create(
+                tutor, kind="lesson", profile_id=profile["id"], title="Grammar",
+                notes="", local_start="2026-12-21T15:00", duration_minutes=60,
+                time_zone="Asia/Yekaterinburg",
+                recurrence={
+                    "frequency": "WEEKLY", "interval": 1, "weekdays": ["MO"],
+                    "end_type": "count", "count": 3,
+                },
+            )
+        assert error.value.conflicts[0]["requested_start"].startswith("2026-12-28T10:00:00")
+    engine.dispose()
