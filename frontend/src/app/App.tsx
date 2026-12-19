@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Session } from '@/entities/session';
 import {
@@ -20,6 +20,7 @@ import { LessonEditorPage } from '@/pages/lesson-editor';
 import { ParentDashboardPage } from '@/pages/parent-dashboard';
 import { TeacherDashboardPage } from '@/pages/teacher-dashboard';
 import { TeacherSchedulePage } from '@/pages/teacher-schedule';
+import { StudentPreviewPage } from '@/pages/student-preview';
 import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { ErrorView, Loading } from '@/shared/ui';
@@ -30,6 +31,7 @@ export function App() {
   const t = useUi();
   const location = useLocation();
   const query = useQueryClient();
+  const previousContext = useRef<string | null>(null);
   const {
     data: session,
     error,
@@ -40,8 +42,25 @@ export function App() {
     staleTime: 0,
   });
 
+  const contextKey = session
+    ? `${session.user?.id ?? 'anonymous'}:${session.access_mode?.type ?? 'normal'}:${session.access_mode?.actor_id ?? ''}:${session.access_mode?.profile_id ?? ''}`
+    : 'pending';
+  useLayoutEffect(() => {
+    if (isLoading || error || !session) return;
+    if (previousContext.current && previousContext.current !== contextKey) {
+      query.removeQueries({ predicate: (item) => item.queryKey[0] !== 'session' });
+    }
+    previousContext.current = contextKey;
+  }, [contextKey, error, isLoading, query, session]);
+
   if (isLoading) return <Loading />;
   if (error || !session) return <ErrorView message={error?.message} />;
+  const readOnlyPreview = session.access_mode?.type === 'teacher_preview';
+  const localStudentPreview =
+    readOnlyPreview && session.user?.role === 'teacher';
+  if (localStudentPreview && location.pathname !== '/student-preview') {
+    return <Navigate to="/student-preview" replace />;
+  }
   if (
     session.user?.must_change_password &&
     location.pathname !== '/activate-account'
@@ -81,7 +100,7 @@ export function App() {
   ) : session.user?.role === 'parent' ? (
     <ParentDashboardPage session={session} />
   ) : (
-    <LearnerDashboardPage session={session} />
+    <LearnerDashboardPage session={session} readOnly={readOnlyPreview} />
   );
 
   const content = (
@@ -118,7 +137,7 @@ export function App() {
           ) : session.user?.role === 'adult' ||
             session.user?.role === 'child' ||
             session.user?.role === 'parent' ? (
-            <LearnerSchedulePage session={session} />
+          <LearnerSchedulePage session={session} readOnly={readOnlyPreview} />
           ) : (
             <Navigate to="/dashboard" replace />
           ),
@@ -137,9 +156,9 @@ export function App() {
       <Route
         path="/book-lesson"
         element={requireUser(
-          session.user?.role === 'adult' ||
+          !readOnlyPreview && (session.user?.role === 'adult' ||
             session.user?.role === 'child' ||
-            session.user?.role === 'parent' ? (
+            session.user?.role === 'parent') ? (
             <LessonBookingPage session={session} />
           ) : (
             <Navigate to="/dashboard" replace />
@@ -174,7 +193,17 @@ export function App() {
       />
       <Route
         path="/lessons/:id"
-        element={requireUser(<LessonPage session={session} />)}
+        element={requireUser(<LessonPage session={session} readOnly={readOnlyPreview} />)}
+      />
+      <Route
+        path="/student-preview"
+        element={
+          readOnlyPreview && localStudentPreview ? (
+            <StudentPreviewPage session={session} />
+          ) : (
+            <Navigate to="/dashboard" replace />
+          )
+        }
       />
       <Route
         path="*"
@@ -184,7 +213,8 @@ export function App() {
   );
   const workspace =
     session.user &&
-    (location.pathname === '/dashboard' ||
+    (session.access_mode ||
+      location.pathname === '/dashboard' ||
       location.pathname === '/schedule' ||
       location.pathname === '/booking-settings' ||
       location.pathname === '/book-lesson' ||

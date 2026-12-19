@@ -1,10 +1,27 @@
+import hashlib
+import secrets
+
 from fastapi import APIRouter, Depends, Request
 
+from app.admin.access_contexts import AccessContextService
+from app.auth.access_contexts import restore_access_session
 from app.auth.api import establish_session
-from app.auth.dependencies import check_csrf, current_user, session_user
+from app.auth.dependencies import (
+    check_context_exit_csrf,
+    check_csrf,
+    csrf_token,
+    current_user,
+    get_identity,
+    session_user,
+)
+from app.auth.use_cases import IdentityService
 from app.core.entities import User
+from app.core.errors import Forbidden
 from app.core.schemas import CsrfBody
+from app.core.serializers import public_user
+from app.dependencies import get_repo
 from app.http import localized_response
+from app.repositories import SqlAlchemyRepository
 from app.teaching.dependencies import get_student_service, get_teacher
 from app.teaching.schemas import (
     AcceptInvitationBody,
@@ -24,6 +41,89 @@ router = APIRouter(prefix="/teacher")
 invitations_router = APIRouter(prefix="/invitations")
 connections_router = APIRouter(prefix="/connections")
 account_router = APIRouter(prefix="/account")
+
+
+@router.post("/students/{profile_id}/preview")
+def start_student_preview(
+    request: Request,
+    profile_id: int,
+    body: CsrfBody,
+    user: User | None = Depends(current_user),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    if request.session.get("access_context_token"):
+        raise Forbidden("nested_access_context_forbidden")
+    token = secrets.token_urlsafe(32)
+    result = AccessContextService(repo).start_teacher_preview(
+        user, profile_id, hashlib.sha256(token.encode()).hexdigest()
+    )
+    actor = user
+    assert actor is not None
+    target = result["target"]
+    request.session.update(
+        {
+            "access_context_token": token,
+            "context_mode": "teacher_preview",
+            "context_actor_id": actor.id,
+            "context_actor_auth_version": actor.auth_version,
+            "context_target_id": target.id if target else None,
+            "context_profile_id": profile_id,
+            "context_reason": None,
+            "user_id": target.id if target else actor.id,
+            "auth_version": target.auth_version if target else actor.auth_version,
+        }
+    )
+    return {
+        "user": public_user(target or actor),
+        "has_account": target is not None,
+        "expires_at": result["context"].expires_at,
+    }
+
+
+@router.get("/students/{profile_id}/preview")
+def local_student_preview(
+    request: Request,
+    profile_id: int,
+    service: StudentService = Depends(get_student_service),
+    user: User | None = Depends(current_user),
+):
+    mode = getattr(request.state, "access_mode", None)
+    if not mode or mode.get("type") != "teacher_preview" or mode.get("profile_id") != profile_id:
+        raise Forbidden("preview_forbidden")
+    return service.preview_local(user, profile_id)
+
+
+@router.post("/preview/exit")
+def end_teacher_preview(
+    request: Request,
+    body: CsrfBody,
+    repo: SqlAlchemyRepository = Depends(get_repo),
+    identity: IdentityService = Depends(get_identity),
+):
+    check_context_exit_csrf(request, body.csrf)
+    token = request.session.get("access_context_token")
+    context = (
+        AccessContextService(repo).context(hashlib.sha256(token.encode()).hexdigest())
+        if isinstance(token, str)
+        else None
+    )
+    if request.session.get("context_mode") != "teacher_preview":
+        raise Forbidden("access_context_not_found")
+    if context and context.mode != "teacher_preview":
+        raise Forbidden("access_context_not_found")
+    actor = (
+        identity.current_user(context.actor_id, context.actor_auth_version)
+        if context and context.mode == "teacher_preview"
+        else identity.current_user(
+            request.session.get("context_actor_id"),
+            request.session.get("context_actor_auth_version"),
+        )
+    )
+    if context and context.mode == "teacher_preview":
+        AccessContextService(repo).end(context, actor.id if actor else context.actor_id)
+    restore_access_session(request.session, actor)
+    return {"ok": True, "user": public_user(actor), "csrf": csrf_token(request)}
 
 
 @router.get("")

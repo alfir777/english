@@ -24,7 +24,13 @@ import {
   WorkspaceHeading,
 } from '@/shared/ui';
 
-export function LearnerSchedulePage({ session }: { session: Session }) {
+export function LearnerSchedulePage({
+  session,
+  readOnly = false,
+}: {
+  session: Session;
+  readOnly?: boolean;
+}) {
   const t = useUi();
   const { language } = useLanguage();
   const query = useQueryClient();
@@ -67,9 +73,11 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
         description={
           parent
             ? t('Просматривайте занятия детей и управляйте их записями.')
-            : t(
+            : readOnly
+              ? t('Расписание ученика в режиме просмотра.')
+              : t(
                 'Здесь показаны только ваши предстоящие занятия с преподавателем.',
-              )
+                )
         }
       />
       <div className="mb-5 text-sm text-stone-500 dark:text-slate-400">
@@ -119,7 +127,7 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
             {t('Прошедшие')}
           </button>
         )}
-        {!showPast && (
+        {!showPast && !readOnly && (
           <Link
             to={`/book-lesson${parent ? `?child_id=${childId}` : ''}`}
             className="ml-auto rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white"
@@ -145,12 +153,14 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
           text={
             showPast
               ? t('Завершённые занятия появятся в истории.')
-              : t(
+              : readOnly
+                ? t('У этого ученика пока нет предстоящих занятий.')
+                : t(
                   'Запишитесь самостоятельно или дождитесь занятия от преподавателя.',
-                )
+                  )
           }
           action={
-            !showPast ? (
+            !showPast && !readOnly ? (
               <Link
                 to="/book-lesson"
                 className="text-sm font-semibold text-emerald-800"
@@ -190,7 +200,7 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
                   {timeZoneLabel(timeZone, language)}
                 </p>
               </div>
-              {!showPast && (
+              {!showPast && !readOnly && (
                 <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
                   <Link
                     to={`/book-lesson?reschedule=${event.id}${parent ? `&child_id=${childId}&teacher_id=${event.teacher_id}` : ''}`}
@@ -217,7 +227,7 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
       >
         {t('К обучению')}
       </Link>
-      {cancelId !== null && (
+      {!readOnly && cancelId !== null && (
         <ConfirmDialog
           title={t('Отменить занятие?')}
           description={t('Преподаватель получит уведомление об отмене.')}

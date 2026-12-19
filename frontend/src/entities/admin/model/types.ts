@@ -11,6 +11,7 @@ export type AdminUser = {
   level: string
   parent_id: number | null
   created_at: string
+  can_impersonate?: boolean
 }
 
 export type AdminAuditEvent = {

@@ -41,6 +41,7 @@ def session(
     return {
         "csrf": csrf_token(request),
         "user": public_user(user),
+        "access_mode": getattr(request.state, "access_mode", None),
         "signup_open": identity.signup_open(),
     }
 

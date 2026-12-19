@@ -111,6 +111,27 @@ class StudentService:
             ],
         }
 
+    def preview_local(self, teacher: User | None, profile_id: int) -> dict:
+        profile = self._owned(teacher, profile_id)
+        if profile.archived or profile.account_id is not None:
+            raise NotFound("student_preview_not_found")
+        return {
+            "id": profile.id,
+            "name": profile.name,
+            "level": profile.level,
+            "notes": profile.notes,
+            "timeline": [
+                {
+                    "id": item.id,
+                    "text": item.text,
+                    "created_at": item.created_at.isoformat(),
+                }
+                for item in self.repo.student_notes(profile.id)
+            ],
+            "lessons": [],
+            "assignments": [],
+        }
+
     def create(
         self, teacher: User | None, name: str, level: str, notes: str
     ) -> dict:

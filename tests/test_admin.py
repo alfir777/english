@@ -56,6 +56,8 @@ def test_administrator_users_lessons_and_audit():
         assert "password_hash" not in created
         assert "token" not in created
         assert len(service.users(admin, "student", 50, 0)) == 1
+        assert len(service.users(admin, "", 50, 0, role="adult", status="active")) == 1
+        assert service.users(admin, "", 50, 0, role="teacher")[0]["role"] == "teacher"
         with pytest.raises(ValidationError):
             UpdateUserBody.model_validate({"csrf": "x", "is_superuser": True})
         with pytest.raises(ValidationError):
@@ -69,6 +71,7 @@ def test_administrator_users_lessons_and_audit():
             service.update_user(admin, admin.id, {"role": "adult"})
 
         service.update_user(admin, created["id"], {"is_blocked": True})
+        assert len(service.users(admin, "", 50, 0, status="blocked")) == 1
         assert identity.current_user(created["id"], 0) is None
         with pytest.raises(Unauthenticated):
             identity.login("student@example.com", "student-password-123")

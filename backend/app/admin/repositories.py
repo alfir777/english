@@ -1,7 +1,7 @@
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
-from app.admin.models import AdminAuditEventModel
+from app.admin.models import AccessContextModel, AdminAuditEventModel
 from app.auth.models import UserModel
 from app.learning.models import AttemptModel, ExerciseModel, LessonModel
 from app.teaching.models import (
@@ -23,25 +23,71 @@ def admin_user_data(user: UserModel) -> dict:
         "level": user.level,
         "parent_id": user.parent_id,
         "created_at": user.created_at,
+        "can_impersonate": (
+            not user.is_superuser
+            and not user.is_blocked
+            and not user.must_change_password
+            and user.role in {"adult", "child"}
+        ),
     }
 
 
 class AdminRepositoryMixin:
-    def admin_users(self, query: str, limit: int, offset: int) -> list[dict]:
-        statement = select(UserModel)
+    def access_context(self, token_hash: str) -> AccessContextModel | None:
+        return self.db.scalar(
+            select(AccessContextModel).where(
+                AccessContextModel.token_hash == token_hash,
+                AccessContextModel.ended_at.is_(None),
+            )
+        )
+
+    def create_access_context(self, **values) -> AccessContextModel:
+        item = AccessContextModel(**values)
+        self.db.add(item)
+        self.db.flush()
+        return item
+
+    def end_access_context(self, item: AccessContextModel, ended_at) -> None:
+        item.ended_at = ended_at
+
+    @staticmethod
+    def _admin_user_filters(query: str, role: str | None, status: str | None):
+        filters = []
         if query:
             pattern = f"%{query}%"
-            statement = statement.where(
+            filters.append(
                 or_(
                     UserModel.name.ilike(pattern),
                     UserModel.email.ilike(pattern),
                     UserModel.username.ilike(pattern),
                 )
             )
+        if role == "admin":
+            filters.append(UserModel.is_superuser.is_(True))
+        elif role:
+            filters.extend((UserModel.role == role, UserModel.is_superuser.is_(False)))
+        if status == "blocked":
+            filters.append(UserModel.is_blocked.is_(True))
+        elif status == "active":
+            filters.append(UserModel.is_blocked.is_(False))
+        return filters
+
+    def admin_users(
+        self, query: str, limit: int, offset: int,
+        role: str | None = None, status: str | None = None,
+    ) -> list[dict]:
+        filters = self._admin_user_filters(query, role, status)
+        statement = select(UserModel).where(*filters)
         items = self.db.scalars(
             statement.order_by(UserModel.id).offset(offset).limit(limit)
         ).all()
         return [admin_user_data(item) for item in items]
+
+    def admin_user_count(
+        self, query: str, role: str | None = None, status: str | None = None,
+    ) -> int:
+        filters = self._admin_user_filters(query, role, status)
+        return self.db.scalar(select(func.count(UserModel.id)).where(*filters)) or 0
 
     def admin_user(self, user_id: int) -> dict | None:
         item = self.db.get(UserModel, user_id)

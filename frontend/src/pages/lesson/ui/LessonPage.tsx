@@ -8,7 +8,13 @@ import { api } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { ErrorView, Loading, Pill, WorkspaceHeading, panel } from '@/shared/ui';
 
-export function LessonPage({ session }: { session: Session }) {
+export function LessonPage({
+  session,
+  readOnly = false,
+}: {
+  session: Session;
+  readOnly?: boolean;
+}) {
   const t = useUi();
   const { id } = useParams();
   const query = useQueryClient();
@@ -55,7 +61,31 @@ export function LessonPage({ session }: { session: Session }) {
         <h2 className="mb-4 text-lg font-semibold">{t('Время практики')}</h2>
         <div className="grid gap-3">
           {data.exercises.map((exercise) =>
-            session.user?.role === 'teacher' ? (
+            readOnly ? (
+              <article className={`${panel} p-5`} key={exercise.id}>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="font-semibold">{exercise.prompt}</h3>
+                  {data.latest?.[exercise.id] && (
+                    <Pill tone={data.latest[exercise.id].correct ? 'green' : 'orange'}>
+                      {data.latest[exercise.id].correct ? t('Верно') : t('Ответ отправлен')}
+                    </Pill>
+                  )}
+                </div>
+                {exercise.options.length > 0 && (
+                  <ul className="grid gap-2 text-sm text-stone-600 dark:text-slate-300">
+                    {exercise.options.map((option) => <li key={option}>{option}</li>)}
+                  </ul>
+                )}
+                {data.latest?.[exercise.id] && (
+                  <p className="mt-3 text-sm text-stone-600 dark:text-slate-300">
+                    {t('Ответ ученика:')} {data.latest[exercise.id].response}
+                  </p>
+                )}
+                <p className="mt-3 text-xs text-stone-500 dark:text-slate-400">
+                  {t('В режиме предпросмотра прогресс нельзя изменять.')}
+                </p>
+              </article>
+            ) : session.user?.role === 'teacher' ? (
               <div className={`${panel} p-5`} key={exercise.id}>
                 <h3 className="font-medium">{exercise.prompt}</h3>
                 <p className="mt-2 text-sm text-stone-600 dark:text-slate-300">

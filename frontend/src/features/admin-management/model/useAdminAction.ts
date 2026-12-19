@@ -10,13 +10,20 @@ export function useAdminAction(session: Session) {
   const [problem, setProblem] = useState('')
   const [message, setMessage] = useState('')
 
-  async function run<T>(path: string, data: object, method = 'POST'): Promise<T | null> {
+  async function run<T>(
+    path: string,
+    data: object,
+    method = 'POST',
+    invalidate = true,
+  ): Promise<T | null> {
     setProblem('')
     setMessage('')
     try {
       const result = await mutate<T>(path, session.csrf, data, method)
-      await query.invalidateQueries({ queryKey: ['admin'] })
-      await query.invalidateQueries({ queryKey: ['teacher'] })
+      if (invalidate) {
+        await query.invalidateQueries({ queryKey: ['admin'] })
+        await query.invalidateQueries({ queryKey: ['teacher'] })
+      }
       await query.invalidateQueries({ queryKey: ['session'] })
       setMessage(t('Сохранено'))
       return result

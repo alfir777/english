@@ -1,11 +1,13 @@
 import { BookOpen, ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
 import type { Session } from '@/entities/session';
 import { IssueReportForm } from '@/features/issue-report';
 import { AppearanceControls } from '@/features/preferences';
 import { NotificationCenter } from '@/features/in-app-notifications';
 import { useLogout } from '@/features/session-logout';
+import { mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { useDismissibleDetails } from '@/shared/ui';
 
@@ -23,11 +25,16 @@ export function WorkspaceLayout({
   const t = useUi();
   const location = useLocation();
   const logout = useLogout(session, refresh);
+  const query = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [contextError, setContextError] = useState('');
+  const accessMode = session.access_mode;
+  const readOnlyPreview = accessMode?.type === 'teacher_preview';
   const profileMenuRef = useDismissibleDetails();
   const admin =
     location.pathname.startsWith('/admin') || !!session.user?.is_superuser;
   const role = session.user?.role;
+  const localPreview = readOnlyPreview && role === 'teacher';
   const section =
     new URLSearchParams(location.search).get('section') || 'overview';
   const view = new URLSearchParams(location.search).get('view') || 'workspace';
@@ -52,19 +59,28 @@ export function WorkspaceLayout({
     { label: t('Записаться на занятие'), href: '/book-lesson' },
     { label: t('Домашние задания'), href: '/dashboard?view=assignments' },
   ];
+  const previewLearnerItems = learnerItems.filter(
+    (item) => item.href !== '/book-lesson',
+  );
   const parentItems: Item[] = [
     { label: t('Мои дети'), href: '/dashboard' },
     { label: t('Расписание детей'), href: '/schedule' },
     { label: t('Записать ребёнка на занятие'), href: '/book-lesson' },
   ];
-  const items = admin
+  const items = localPreview
+    ? [{ label: t('Предпросмотр ученика'), href: '/student-preview' }]
+    : admin
     ? adminItems
+    : readOnlyPreview
+      ? previewLearnerItems
     : role === 'teacher'
       ? teacherItems
       : role === 'parent'
         ? parentItems
         : learnerItems;
-  const activeHref = admin
+  const activeHref = localPreview
+    ? '/student-preview'
+    : admin
     ? location.pathname !== '/admin'
       ? '/admin?section=lessons'
       : `/admin?section=${section}`
@@ -79,6 +95,8 @@ export function WorkspaceLayout({
             : '/dashboard';
   const area = admin
     ? t('Администрирование')
+    : localPreview
+      ? t('Предпросмотр ученика')
     : role === 'teacher'
       ? t('Кабинет преподавателя')
       : role === 'parent'
@@ -86,6 +104,23 @@ export function WorkspaceLayout({
         : t('Личный кабинет');
   const activeLabel =
     items.find((item) => item.href === activeHref)?.label || area;
+
+  async function exitAccessMode() {
+    if (!accessMode) return;
+    setContextError('');
+    try {
+      const endpoint = accessMode.type === 'admin_impersonation'
+        ? '/admin/impersonation/exit'
+        : '/teacher/preview/exit';
+      await mutate(endpoint, session.csrf, {});
+      query.clear();
+      window.location.assign(
+        accessMode.type === 'admin_impersonation' ? '/admin' : '/dashboard',
+      );
+    } catch (cause) {
+      setContextError((cause as Error).message);
+    }
+  }
 
   function navItem(item: Item) {
     const active = item.href === activeHref;
@@ -104,7 +139,35 @@ export function WorkspaceLayout({
 
   return (
     <div className="min-h-screen bg-[#f8f9f7] text-stone-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+      {accessMode && (
+        <div className={`sticky top-0 z-50 border-b px-4 py-2 sm:px-6 ${accessMode.type === 'admin_impersonation' ? 'border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100' : 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/80 dark:text-sky-100'}`}>
+          <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 text-sm">
+              <p className="truncate font-semibold">
+                {accessMode.type === 'admin_impersonation'
+                  ? t('Вы вошли от имени ученика: ${}', { value0: accessMode.target_name })
+                  : t('Предпросмотр кабинета ученика: ${}', { value0: accessMode.target_name })}
+              </p>
+              <p className="text-xs opacity-80">
+                {accessMode.type === 'admin_impersonation'
+                  ? t('Режим администратора · Impersonation')
+                  : t('Только просмотр · Изменения заблокированы')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void exitAccessMode()}
+              className="shrink-0 rounded-lg border border-current/30 px-3 py-2 text-xs font-semibold transition hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current dark:hover:bg-white/10"
+            >
+              {accessMode.type === 'admin_impersonation'
+                ? t('Выйти из режима')
+                : t('Вернуться в кабинет преподавателя')}
+            </button>
+          </div>
+          {contextError && <p role="alert" className="mx-auto mt-1 max-w-screen-2xl text-xs">{contextError}</p>}
+        </div>
+      )}
+      <header className={`sticky z-40 border-b border-stone-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 ${accessMode ? 'top-[60px]' : 'top-0'}`}>
         <div className="flex h-15 items-center gap-4 px-4 sm:px-6 lg:px-8">
           <Link
             to="/"
@@ -135,9 +198,9 @@ export function WorkspaceLayout({
             </span>
           </p>
           <div className="ml-auto flex items-center gap-2">
-            <NotificationCenter session={session} />
+            {!readOnlyPreview && <NotificationCenter session={session} />}
             <AppearanceControls />
-            <details
+            {!accessMode && <details
               ref={profileMenuRef}
               data-dismissible-menu
               className="group relative hidden sm:block"
@@ -164,8 +227,8 @@ export function WorkspaceLayout({
                   {t('Выйти')}
                 </button>
               </div>
-            </details>
-            <button
+            </details>}
+            {!accessMode && <button
               type="button"
               className="rounded-lg p-2 focus-visible:outline-2 focus-visible:outline-emerald-600 md:hidden"
               aria-label={menuOpen ? t('Закрыть меню') : t('Открыть меню')}
@@ -173,7 +236,7 @@ export function WorkspaceLayout({
               onClick={() => setMenuOpen(!menuOpen)}
             >
               {menuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
+            </button>}
           </div>
         </div>
         {menuOpen && (
@@ -182,13 +245,13 @@ export function WorkspaceLayout({
             aria-label={area}
           >
             {items.map(navItem)}
-            <button
+            {!accessMode && <button
               type="button"
               onClick={logout}
               className="rounded-lg px-3 py-2 text-left text-sm font-medium text-stone-600 dark:text-slate-300"
             >
               {t('Выйти')}
-            </button>
+            </button>}
           </nav>
         )}
       </header>
@@ -230,7 +293,7 @@ export function WorkspaceLayout({
           {children}
         </main>
       </div>
-      {!admin && role !== 'teacher' && (
+      {!admin && role !== 'teacher' && !readOnlyPreview && (
         <footer className="mx-auto max-w-6xl px-5 pb-8 pt-6 lg:px-8">
           <IssueReportForm csrf={session.csrf} />
         </footer>

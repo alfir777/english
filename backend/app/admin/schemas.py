@@ -22,5 +22,9 @@ class UpdateUserBody(AdminBody):
     is_blocked: bool | None = None
 
 
+class ImpersonationBody(AdminBody):
+    reason: str = Field(min_length=10, max_length=500)
+
+
 class LessonStatusBody(AdminBody):
     status: Literal["draft", "published", "archived"]
