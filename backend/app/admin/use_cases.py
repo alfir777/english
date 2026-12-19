@@ -15,9 +15,19 @@ class AdminService:
         self.repo = repo
         self.hasher = hasher
 
-    def users(self, actor: User | None, query: str, limit: int, offset: int) -> list[dict]:
+    def users(
+        self, actor: User | None, query: str, limit: int, offset: int,
+        role: str | None = None, status: str | None = None,
+    ) -> list[dict]:
         require_admin(actor)
-        return self.repo.admin_users(query.strip()[:100], limit, offset)
+        return self.repo.admin_users(query.strip()[:100], limit, offset, role, status)
+
+    def user_count(
+        self, actor: User | None, query: str,
+        role: str | None = None, status: str | None = None,
+    ) -> int:
+        require_admin(actor)
+        return self.repo.admin_user_count(query.strip()[:100], role, status)
 
     def create_user(
         self, actor: User | None, email: str, name: str, role: str, password: str

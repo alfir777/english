@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search, Settings2 } from 'lucide-react';
+import { LogIn, Pencil, Plus, Search, Settings2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AdminAuditEvent, AdminLesson, AdminUser } from '@/entities/admin';
@@ -11,6 +11,7 @@ import { useLanguage, useUi } from '@/shared/i18n';
 import {
   ActionMenu,
   ConfirmDialog,
+  DataTableToolbar,
   Drawer,
   EmptyState,
   ErrorView,
@@ -42,6 +43,7 @@ type AdminReport = { id: number; user_name: string; message: string };
 type DrawerState =
   | { kind: 'create-user' }
   | { kind: 'edit-user'; user: AdminUser }
+  | { kind: 'impersonate-user'; user: AdminUser }
   | { kind: 'create-lesson' }
   | null;
 type Confirmation = {
@@ -67,6 +69,8 @@ export function AdminPage({ session }: { session: Session }) {
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [search, setSearch] = useState('');
+  const [userRole, setUserRole] = useState('all');
+  const [userStatus, setUserStatus] = useState('all');
   const [userPage, setUserPage] = useState(0);
   const [auditPage, setAuditPage] = useState(0);
   const [materialSearch, setMaterialSearch] = useState('');
@@ -75,11 +79,17 @@ export function AdminPage({ session }: { session: Session }) {
   const [materialOrder, setMaterialOrder] = useState('position');
   const { run, problem, message } = useAdminAction(session);
   const users = useQuery({
-    queryKey: ['admin', 'users', search, userPage],
-    queryFn: () =>
-      api<AdminUser[]>(
-        `/admin/users?q=${encodeURIComponent(search)}&offset=${userPage * 50}`,
-      ),
+    queryKey: ['admin', 'users', search, userRole, userStatus, userPage],
+    queryFn: () => {
+      const queryParams = new URLSearchParams({
+        q: search,
+        limit: '51',
+        offset: String(userPage * 50),
+      });
+      if (userRole !== 'all') queryParams.set('role', userRole);
+      if (userStatus !== 'all') queryParams.set('status', userStatus);
+      return api<{ users: AdminUser[]; total: number }>(`/admin/users?${queryParams}`);
+    },
     enabled: section === 'users',
   });
   const lessons = useQuery({
@@ -100,7 +110,7 @@ export function AdminPage({ session }: { session: Session }) {
   const audit = useQuery({
     queryKey: ['admin', 'audit', auditPage],
     queryFn: () =>
-      api<AdminAuditEvent[]>(`/admin/audit?offset=${auditPage * 50}`),
+      api<AdminAuditEvent[]>(`/admin/audit?limit=51&offset=${auditPage * 50}`),
     enabled: section === 'audit',
   });
 
@@ -131,6 +141,9 @@ export function AdminPage({ session }: { session: Session }) {
         'exercise.created': t('Создано упражнение'),
         'exercise.updated': t('Изменено упражнение'),
         'registration.changed': t('Изменена регистрация'),
+        'user.impersonation_started': t('Начат вход от имени пользователя'),
+        'user.impersonation_ended': t('Завершён вход от имени пользователя'),
+        'user.impersonation_action': t('Действие от имени пользователя'),
       }) as Record<string, string>
     )[action] || action;
   const targetLabel = (type: string) =>
@@ -336,16 +349,19 @@ export function AdminPage({ session }: { session: Session }) {
 
       {section === 'users' && (
         <>
-          <div className="mb-4 flex items-center gap-2">
-            <div className="relative w-full max-w-sm">
+          <DataTableToolbar
+            resultCount={users.data?.total}
+            resultLabel={(count) => t('Найдено пользователей: ${}', { value0: count })}
+          >
+            <div className="relative w-full sm:w-[340px] md:w-[320px] lg:w-[340px]">
               <Search
                 size={16}
                 className="absolute top-1/2 left-3 -translate-y-1/2 text-stone-400"
               />
               <input
-                className={`${field} pl-9`}
+                className={`${field} h-10 py-0 pl-9`}
                 aria-label={t('Поиск пользователей')}
-                placeholder={t('Поиск пользователей')}
+                placeholder={t('Имя, email или логин')}
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
@@ -353,12 +369,43 @@ export function AdminPage({ session }: { session: Session }) {
                 }}
               />
             </div>
-          </div>
+            <Select
+              ariaLabel={t('Роль')}
+              className="h-10 w-full py-0 sm:w-[180px]"
+              value={userRole}
+              onValueChange={(value) => {
+                setUserRole(value);
+                setUserPage(0);
+              }}
+              options={[
+                { value: 'all', label: t('Все роли') },
+                { value: 'admin', label: t('Администратор') },
+                { value: 'teacher', label: t('Преподаватель') },
+                { value: 'adult', label: t('Взрослый') },
+                { value: 'parent', label: t('Родитель') },
+                { value: 'child', label: t('Ребёнок') },
+              ]}
+            />
+            <Select
+              ariaLabel={t('Статус')}
+              className="h-10 w-full py-0 sm:w-[160px]"
+              value={userStatus}
+              onValueChange={(value) => {
+                setUserStatus(value);
+                setUserPage(0);
+              }}
+              options={[
+                { value: 'all', label: t('Все статусы') },
+                { value: 'active', label: t('Активен'), indicator: 'green' },
+                { value: 'blocked', label: t('Заблокирован'), indicator: 'amber' },
+              ]}
+            />
+          </DataTableToolbar>
           {users.isLoading ? (
             <Loading />
           ) : users.error ? (
             <ErrorView message={users.error.message} />
-          ) : !users.data?.length ? (
+          ) : !users.data?.users.length ? (
             <EmptyState
               title={t('Пользователи не найдены')}
               text={t('Попробуйте изменить поисковый запрос.')}
@@ -368,31 +415,28 @@ export function AdminPage({ session }: { session: Session }) {
               <table className={table}>
                 <thead>
                   <tr>
-                    <th className={th}>{t('Пользователь')}</th>
-                    <th className={th}>{t('Роль')}</th>
-                    <th className={th}>{t('Статус')}</th>
-                    <th className={th}>{t('Дата создания')}</th>
-                    <th className={th}>{t('Действия')}</th>
+                    <th className={`${th} whitespace-nowrap`}>{t('Пользователь')}</th>
+                    <th className={`${th} whitespace-nowrap`}>{t('Роль')}</th>
+                    <th className={`${th} whitespace-nowrap`}>{t('Статус')}</th>
+                    <th className={`${th} whitespace-nowrap`}>{t('Дата создания')}</th>
+                    <th className={`${th} whitespace-nowrap`}>{t('Действия')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users.data.map((user) => (
+                  {users.data.users.map((user) => (
                     <tr
                       key={user.id}
                       className="hover:bg-stone-50/60 dark:hover:bg-slate-800/40"
                     >
                       <td className={td}>
-                        <div
-                          className="max-w-64 truncate font-medium text-stone-900 dark:text-white"
-                          title={user.name}
-                        >
-                          {user.name}
-                        </div>
-                        <div
-                          className="max-w-64 truncate text-xs text-stone-500 dark:text-slate-400"
-                          title={user.email || user.username || ''}
-                        >
-                          {user.email || user.username}
+                        <div className="flex min-w-48 items-center gap-2.5">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200" aria-hidden="true">
+                            {user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase()}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block max-w-64 truncate font-medium text-stone-900 dark:text-white" title={user.name}>{user.name}</span>
+                            <span className="block max-w-64 truncate text-xs text-stone-500 dark:text-slate-400" title={user.email || user.username || ''}>{user.email || user.username}</span>
+                          </span>
                         </div>
                       </td>
                       <td className={td}>
@@ -411,13 +455,26 @@ export function AdminPage({ session }: { session: Session }) {
                         )}
                       </td>
                       <td className={td}>
-                        <button
-                          type="button"
-                          className={quietButton}
-                          onClick={() => setDrawer({ kind: 'edit-user', user })}
-                        >
-                          {t('Редактировать')}
-                        </button>
+                        <ActionMenu>
+                          <button
+                            type="button"
+                            onClick={() => setDrawer({ kind: 'edit-user', user })}
+                          >
+                            <Pencil size={15} aria-hidden="true" />
+                            {t('Редактировать')}
+                          </button>
+                          {user.can_impersonate && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDrawer({ kind: 'impersonate-user', user })
+                              }
+                            >
+                              <LogIn size={15} aria-hidden="true" />
+                              {t('Войти от имени пользователя')}
+                            </button>
+                          )}
+                        </ActionMenu>
                       </td>
                     </tr>
                   ))}
@@ -425,25 +482,21 @@ export function AdminPage({ session }: { session: Session }) {
               </table>
             </div>
           )}
-          <div className="mt-4 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              className={quietButton}
-              disabled={userPage === 0}
-              onClick={() => setUserPage((page) => page - 1)}
-            >
-              {t('Назад')}
-            </button>
-            <span className="text-sm text-stone-500">{userPage + 1}</span>
-            <button
-              type="button"
-              className={quietButton}
-              disabled={(users.data?.length || 0) < 50}
-              onClick={() => setUserPage((page) => page + 1)}
-            >
-              {t('Далее')}
-            </button>
-          </div>
+          {userPage > 0 || (users.data?.total || 0) > (userPage + 1) * 50 ? (
+            <div className="mt-3 flex items-center justify-end gap-3">
+              {userPage > 0 && (
+                <button type="button" className={quietButton} onClick={() => setUserPage((page) => page - 1)}>
+                  {t('Назад')}
+                </button>
+              )}
+              <span className="text-sm text-stone-500">{userPage + 1}</span>
+              {(users.data?.total || 0) > (userPage + 1) * 50 && (
+                <button type="button" className={quietButton} onClick={() => setUserPage((page) => page + 1)}>
+                  {t('Далее')}
+                </button>
+              )}
+            </div>
+          ) : null}
         </>
       )}
 
@@ -642,7 +695,7 @@ export function AdminPage({ session }: { session: Session }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {audit.data.map((event) => (
+                    {audit.data.slice(0, 50).map((event) => (
                       <tr
                         key={event.id}
                         className="hover:bg-stone-50/60 dark:hover:bg-slate-800/40"
@@ -665,25 +718,21 @@ export function AdminPage({ session }: { session: Session }) {
                 </table>
               </div>
             )}
-            <div className="mt-4 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                className={quietButton}
-                disabled={auditPage === 0}
-                onClick={() => setAuditPage((page) => page - 1)}
-              >
-                {t('Назад')}
-              </button>
-              <span className="text-sm text-stone-500">{auditPage + 1}</span>
-              <button
-                type="button"
-                className={quietButton}
-                disabled={(audit.data?.length || 0) < 50}
-                onClick={() => setAuditPage((page) => page + 1)}
-              >
-                {t('Далее')}
-              </button>
-            </div>
+            {auditPage > 0 || (audit.data?.length || 0) > 50 ? (
+              <div className="mt-3 flex items-center justify-end gap-3">
+                {auditPage > 0 && (
+                  <button type="button" className={quietButton} onClick={() => setAuditPage((page) => page - 1)}>
+                    {t('Назад')}
+                  </button>
+                )}
+                <span className="text-sm text-stone-500">{auditPage + 1}</span>
+                {(audit.data?.length || 0) > 50 && (
+                  <button type="button" className={quietButton} onClick={() => setAuditPage((page) => page + 1)}>
+                    {t('Далее')}
+                  </button>
+                )}
+              </div>
+            ) : null}
           </>
         ))}
 
@@ -775,7 +824,9 @@ export function AdminPage({ session }: { session: Session }) {
               ? t('Создать пользователя')
               : drawer.kind === 'edit-user'
                 ? t('Редактировать пользователя')
-                : t('Добавить новый урок')
+                : drawer.kind === 'impersonate-user'
+                  ? t('Войти от имени пользователя')
+                  : t('Добавить новый урок')
           }
           onClose={() => setDrawer(null)}
         >
@@ -792,6 +843,41 @@ export function AdminPage({ session }: { session: Session }) {
                 if (result) setDrawer(null);
               }}
             />
+          ) : drawer.kind === 'impersonate-user' ? (
+            <form
+              className="grid gap-4"
+              onSubmit={async (event: FormEvent<HTMLFormElement>) => {
+                event.preventDefault();
+                const reason = String(new FormData(event.currentTarget).get('reason') || '');
+                const result = await run(
+                  `/admin/users/${drawer.user.id}/impersonate`,
+                  { reason },
+                  'POST',
+                  false,
+                );
+                if (result) window.location.assign('/dashboard');
+              }}
+            >
+              <div className={`${panel} p-4 text-sm`}>
+                <p className="font-semibold">{drawer.user.name}</p>
+                <p className="mt-1 text-stone-600 dark:text-slate-300">
+                  {t('Доступ будет временным, а изменения попадут в журнал действий.')}
+                </p>
+              </div>
+              <Label title={t('Причина доступа')}>
+                <textarea
+                  className={field}
+                  name="reason"
+                  minLength={10}
+                  maxLength={500}
+                  rows={3}
+                  required
+                />
+              </Label>
+              <button type="submit" className={primaryButton}>
+                {t('Начать временный доступ')}
+              </button>
+            </form>
           ) : (
             <form
               key={drawer.kind === 'edit-user' ? drawer.user.id : 'new'}

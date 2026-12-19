@@ -22,7 +22,13 @@ import {
   WorkspaceHeading,
 } from '@/shared/ui';
 
-export function LearnerDashboardPage({ session }: { session: Session }) {
+export function LearnerDashboardPage({
+  session,
+  readOnly = false,
+}: {
+  session: Session;
+  readOnly?: boolean;
+}) {
   const t = useUi();
   const [params] = useSearchParams();
   const assignmentsView = params.get('view') === 'assignments';
@@ -79,31 +85,45 @@ export function LearnerDashboardPage({ session }: { session: Session }) {
                     : t('Ожидает ответа')}
               </Pill>
             </div>
-            <form
-              onSubmit={(event) => homework(event, assignment.id)}
-              className="mt-4 grid gap-3"
-            >
-              <Label title={t('Ваш ответ')}>
-                <textarea
-                  className={field}
-                  name="text"
-                  rows={2}
-                  maxLength={5000}
-                  required
-                  defaultValue={assignment.submission || ''}
-                  placeholder={t('Напишите ответ здесь…')}
-                />
-              </Label>
-              <button
-                type="submit"
-                className={`${primaryButton} justify-self-start`}
+            {readOnly ? (
+              <div className="mt-4 rounded-lg bg-stone-50 p-3 text-sm dark:bg-slate-800">
+                <p className="text-xs font-medium text-stone-500 dark:text-slate-400">
+                  {t('Ответ ученика')}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">
+                  {assignment.submission || t('Ответ ещё не отправлен')}
+                </p>
+                <p className="mt-2 text-xs text-stone-500 dark:text-slate-400">
+                  {t('В режиме предпросмотра ответы нельзя изменять.')}
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={(event) => homework(event, assignment.id)}
+                className="mt-4 grid gap-3"
               >
-                <Send size={15} />
-                {assignment.submission
-                  ? t('Обновить ответ')
-                  : t('Отправить ответ')}
-              </button>
-            </form>
+                <Label title={t('Ваш ответ')}>
+                  <textarea
+                    className={field}
+                    name="text"
+                    rows={2}
+                    maxLength={5000}
+                    required
+                    defaultValue={assignment.submission || ''}
+                    placeholder={t('Напишите ответ здесь…')}
+                  />
+                </Label>
+                <button
+                  type="submit"
+                  className={`${primaryButton} justify-self-start`}
+                >
+                  <Send size={15} />
+                  {assignment.submission
+                    ? t('Обновить ответ')
+                    : t('Отправить ответ')}
+                </button>
+              </form>
+            )}
             {assignment.feedback && (
               <p className="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-700 dark:border-slate-800 dark:text-slate-200">
                 <strong>{t('Преподаватель:')}</strong> {assignment.feedback}
@@ -129,7 +149,9 @@ export function LearnerDashboardPage({ session }: { session: Session }) {
         action={<Pill>{session.user?.level}</Pill>}
       />
       <Message error={problem} success={message} />
-      {session.user?.role === 'adult' && <ConnectionList session={session} />}
+      {!readOnly && session.user?.role === 'adult' && (
+        <ConnectionList session={session} />
+      )}
       <div className="mb-5">
         <UpcomingLessons audience="learner" />
       </div>

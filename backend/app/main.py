@@ -13,8 +13,10 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.admin import api as admin_api
+from app.admin.models import AdminAuditEventModel
 from app.auth import api as auth_api
 from app.core.config import get_settings
+from app.core.database import SessionLocal
 from app.core.errors import (
     ApplicationError,
     Forbidden,
@@ -64,6 +66,83 @@ app = FastAPI(
     title="English JaTu API",
     docs_url=None if settings.production else "/docs",
 )
+@app.middleware("http")
+async def access_context_guard(request: Request, call_next):
+    mode = request.session.get("context_mode")
+    path = request.url.path
+    method = request.method.upper()
+    if mode == "teacher_preview":
+        if method not in {"GET", "HEAD", "OPTIONS"} and path != "/api/v1/teacher/preview/exit":
+            return localized_error(request, "preview_read_only", 403)
+        private_prefixes = (
+            "/api/v1/notifications",
+            "/api/v1/parent",
+            "/api/v1/children",
+            "/api/v1/connections",
+            "/api/v1/account",
+            "/api/v1/reports",
+            "/api/v1/schedule/booking",
+        )
+        local_preview_path = (
+            f"/api/v1/teacher/students/{request.session.get('context_profile_id')}/preview"
+        )
+        if method in {"GET", "HEAD"} and (
+            path.startswith(private_prefixes)
+            or (path.startswith("/api/v1/teacher") and path != local_preview_path)
+        ):
+            return localized_error(request, "preview_section_unavailable", 403)
+    elif mode == "admin_impersonation" and method in {
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    }:
+        safe_exit = path == "/api/v1/admin/impersonation/exit"
+        security_paths = (
+            "/api/v1/login",
+            "/api/v1/logout",
+            "/api/v1/register",
+            "/api/v1/password-reset",
+            "/api/v1/recover-with-code",
+        )
+        if not safe_exit and path.startswith(security_paths):
+            return localized_error(
+                request, "impersonation_security_action_forbidden", 403
+            )
+
+    response = await call_next(request)
+    if (
+        mode == "admin_impersonation"
+        and method in {"POST", "PUT", "PATCH", "DELETE"}
+        and response.status_code < 400
+        and path != "/api/v1/admin/impersonation/exit"
+    ):
+        actor_id = request.session.get("context_actor_id")
+        target_id = request.session.get("context_target_id")
+        if isinstance(actor_id, int) and isinstance(target_id, int):
+            try:
+                with SessionLocal() as db:
+                    db.add(
+                        AdminAuditEventModel(
+                            actor_id=actor_id,
+                            action="user.impersonation_action",
+                            target_type="user",
+                            target_id=target_id,
+                            details={
+                                "method": method,
+                                "path": path,
+                                "reason": request.session.get("context_reason"),
+                            },
+                        )
+                    )
+                    db.commit()
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Failed to write impersonation audit event"
+                )
+    return response
+
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.session_secret or secrets.token_urlsafe(48),

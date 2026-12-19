@@ -3,6 +3,7 @@ import {
   BookOpen,
   Check,
   ChevronRight,
+  Eye,
   GraduationCap,
   KeyRound,
   Link2,
@@ -33,7 +34,7 @@ import {
   useStudentAction,
 } from '@/features/student-management';
 import { useTeacherAction } from '@/features/teacher-management';
-import { api } from '@/shared/api';
+import { api, mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import {
   ActionMenu,
@@ -123,6 +124,24 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
     }
     if (next.student) values.set('student', String(next.student));
     setParams(values);
+  }
+
+  async function openStudentPreview(profile: StudentProfile) {
+    try {
+      const result = await mutate<{ has_account: boolean }>(
+        `/teacher/students/${profile.id}/preview`,
+        session.csrf,
+        {},
+      );
+      // Starting preview changes the effective identity. The generic student
+      // action hook invalidates teacher queries, which would refetch them
+      // under the read-only preview context and produce expected 403 responses.
+      window.location.assign(
+        result.has_account ? '/dashboard' : '/student-preview',
+      );
+    } catch (cause) {
+      studentAction.setProblem((cause as Error).message);
+    }
   }
 
   if (isLoading || profiles.isLoading) return <Loading />;
@@ -590,6 +609,18 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
                       <Pill tone={statusTone(student)}>
                         {statusLabel(student)}
                       </Pill>
+                      {!student.archived &&
+                        (student.status === 'connected' ||
+                          student.account_id === null) && (
+                          <button
+                            type="button"
+                            className={quietButton}
+                            onClick={() => void openStudentPreview(student)}
+                          >
+                            <Eye size={15} />
+                            {t('Посмотреть глазами ученика')}
+                          </button>
+                        )}
                       <ActionMenu>
                         {!student.archived && (
                           <Link to={`/schedule?student=${student.id}&new=1`}>
