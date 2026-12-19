@@ -41,6 +41,10 @@ class ScheduleRepository(Protocol):
     def upcoming_learner_lessons(
         self, account_id: int, now: datetime, limit: int,
     ) -> list[ScheduleEvent]: ...
+    def upcoming_child_lessons(
+        self, parent_id: int, child_id: int, now: datetime, limit: int,
+    ) -> list[ScheduleEvent]: ...
+    def parent_owns_child(self, parent_id: int, child_id: int) -> bool: ...
     def create_schedule_event(self, fields: dict) -> ScheduleEvent: ...
     def update_schedule_event(self, event_id: int, fields: dict) -> ScheduleEvent: ...
     def active_recurring_series(self, teacher_id: int) -> list[dict]: ...
@@ -105,7 +109,7 @@ def event_data(item: ScheduleEvent, *, learner: bool = False) -> dict:
         "is_recurring": item.recurrence_series_id is not None,
     }
     if learner:
-        result["teacher_name"] = item.teacher_name
+        result.update({"teacher_name": item.teacher_name, "teacher_id": item.teacher_id})
     else:
         result.update({
             "profile_id": item.profile_id, "student_name": item.student_name,
@@ -170,13 +174,28 @@ class ScheduleService:
             for item in self.repo.learner_schedule_events(actor.id, start, end)
         ]
 
-    def learner_upcoming(self, actor: User | None, limit: int = 5) -> list[dict]:
+    def learner_upcoming(
+        self, actor: User | None, limit: int = 5, child_id: int | None = None,
+    ) -> list[dict]:
         if actor is None:
             raise Unauthenticated("login_required")
-        if actor.role not in {"adult", "child"}:
-            raise Forbidden("role_required")
         if not 1 <= limit <= 20:
             raise InvalidInput("invalid_schedule_range")
+        if actor.role == "parent":
+            if child_id is None:
+                return []
+            if not self.repo.parent_owns_child(actor.id, child_id):
+                raise NotFound("child_not_found")
+            now = utcnow()
+            self._materialize_for_learner(child_id, now, now + timedelta(days=180))
+            return [
+                event_data(item, learner=True)
+                for item in self.repo.upcoming_child_lessons(
+                    actor.id, child_id, now, limit,
+                )
+            ]
+        if actor.role not in {"adult", "child"}:
+            raise Forbidden("role_required")
         now = utcnow()
         # Series belong to a tutor; only series tied to this learner profile are expanded.
         self._materialize_for_learner(actor.id, now, now + timedelta(days=180))

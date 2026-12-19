@@ -37,6 +37,9 @@ export function Select({
   ariaLabel,
   disabled = false,
   className = '',
+  searchable = false,
+  searchPlaceholder = 'Search',
+  noOptionsLabel = 'No options found',
 }: {
   options: SelectOption[];
   value?: string;
@@ -47,10 +50,14 @@ export function Select({
   ariaLabel: string;
   disabled?: boolean;
   className?: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  noOptionsLabel?: string;
 }) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ownValue, setOwnValue] = useState(
     defaultValue ?? options[0]?.value ?? '',
@@ -59,11 +66,19 @@ export function Select({
   const [rendered, setRendered] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<Position | null>(null);
+  const [search, setSearch] = useState('');
   const selectedValue = value ?? ownValue;
   const selectedIndex = options.findIndex(
     (option) => option.value === selectedValue,
   );
   const selected = options[selectedIndex];
+  const visibleOptions = searchable
+    ? options.filter((option) =>
+        `${option.label} ${option.value}`
+          .toLocaleLowerCase()
+          .includes(search.trim().toLocaleLowerCase()),
+      )
+    : options;
   const dialogHost = triggerRef.current?.closest('dialog[open]');
 
   useEffect(() => {
@@ -94,7 +109,7 @@ export function Select({
       Math.max(8, rect.left),
       window.innerWidth - width - 8,
     );
-    const wantedHeight = options.length * 40 + 12;
+    const wantedHeight = options.length * 40 + (searchable ? 68 : 12);
     const below = window.innerHeight - rect.bottom - 8;
     const above = rect.top - 8;
     const placeAbove = below < wantedHeight && above > below;
@@ -110,10 +125,11 @@ export function Select({
         ? Math.max(8, rect.top - Math.min(wantedHeight, maxHeight) - 4)
         : rect.bottom + 4,
     });
-  }, [options.length]);
+  }, [options.length, searchable]);
 
   const close = useCallback(() => {
     setOpen(false);
+    setSearch('');
     if (exitTimer.current) clearTimeout(exitTimer.current);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setRendered(false);
@@ -145,24 +161,34 @@ export function Select({
   }, [open, updatePosition, close]);
 
   useEffect(() => {
+    if (open && searchable) searchRef.current?.focus();
+  }, [open, searchable]);
+
+  useEffect(() => {
     if (open) {
-      (menuRef.current?.children[active] as HTMLElement | undefined)?.scrollIntoView({
-        block: 'nearest',
-      });
+      menuRef.current
+        ?.querySelector<HTMLElement>(`[data-option-index="${active}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
     }
   }, [active, open]);
 
-  function show(nextActive = selectedIndex) {
+  function show(
+    nextActive = Math.max(
+      0,
+      visibleOptions.findIndex((option) => option.value === selectedValue),
+    ),
+  ) {
     if (disabled) return;
     if (exitTimer.current) clearTimeout(exitTimer.current);
     updatePosition();
     setActive(Math.max(0, nextActive));
+    setSearch('');
     setRendered(true);
     setOpen(true);
   }
 
   function choose(index: number) {
-    const option = options[index];
+    const option = visibleOptions[index];
     if (!option || option.disabled) return;
     if (value === undefined) setOwnValue(option.value);
     onValueChange?.(option.value);
@@ -171,11 +197,11 @@ export function Select({
   }
 
   function step(direction: number, from = active) {
-    if (!options.length) return from;
+    if (!visibleOptions.length) return from;
     let next = from;
-    for (let count = 0; count < options.length; count += 1) {
-      next = (next + direction + options.length) % options.length;
-      if (!options[next].disabled) return next;
+    for (let count = 0; count < visibleOptions.length; count += 1) {
+      next = (next + direction + visibleOptions.length) % visibleOptions.length;
+      if (!visibleOptions[next].disabled) return next;
     }
     return from;
   }
@@ -184,8 +210,6 @@ export function Select({
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       close();
-    } else if (event.key === 'Tab' && open) {
-      close();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const direction = event.key === 'ArrowDown' ? 1 : -1;
@@ -193,7 +217,7 @@ export function Select({
       else show(step(direction, selectedIndex < 0 ? -1 : selectedIndex));
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      const index = event.key === 'Home' ? 0 : options.length - 1;
+      const index = event.key === 'Home' ? 0 : visibleOptions.length - 1;
       if (open) setActive(index);
       else show(index);
     } else if (event.key === 'Enter' || event.key === ' ') {
@@ -248,54 +272,97 @@ export function Select({
         createPortal(
           <div
             ref={menuRef}
-            id={`${id}-listbox`}
-            role="listbox"
-            aria-label={ariaLabel}
+            role="presentation"
             aria-hidden={!open}
             data-state={open ? 'open' : 'closed'}
             className="select-popover z-[80] overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-xl shadow-stone-900/10 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/30"
             style={{
               ...position,
               position: dialogHost ? 'absolute' : 'fixed',
-              top: position.top - (dialogHost?.getBoundingClientRect().top ?? 0),
-              left: position.left - (dialogHost?.getBoundingClientRect().left ?? 0),
+              top:
+                position.top - (dialogHost?.getBoundingClientRect().top ?? 0),
+              left:
+                position.left - (dialogHost?.getBoundingClientRect().left ?? 0),
             }}
           >
-            {options.map((option, index) => (
-              <div
-                key={option.value}
-                id={`${id}-option-${index}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={option.value === selectedValue}
-                aria-disabled={option.disabled || undefined}
-                data-active={open && active === index ? 'true' : undefined}
-                className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-800 outline-none transition-colors hover:bg-stone-100 data-[active=true]:bg-emerald-50 dark:text-slate-100 dark:hover:bg-slate-800 dark:data-[active=true]:bg-emerald-900/30 ${option.disabled ? 'cursor-not-allowed opacity-40' : ''}`}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => choose(index)}
+            {searchable && (
+              <input
+                ref={searchRef}
+                type="search"
+                value={search}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="mb-1 w-full rounded-lg border-0 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-stone-400 focus-visible:ring-2 focus-visible:ring-emerald-600 dark:placeholder:text-slate-500"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setActive(0);
+                  updatePosition();
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
-                    choose(index);
+                    setActive((current) =>
+                      step(event.key === 'ArrowDown' ? 1 : -1, current),
+                    );
+                  } else if (event.key === 'Enter' && visibleOptions.length) {
+                    event.preventDefault();
+                    choose(active);
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    close();
+                    triggerRef.current?.focus();
+                  } else if (event.key === 'Tab') {
+                    close();
                   }
                 }}
-              >
-                {option.indicator && (
-                  <span
-                    aria-hidden="true"
-                    className={`size-2 shrink-0 rounded-full ${indicatorClass[option.indicator]}`}
-                  />
-                )}
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {option.value === selectedValue && (
-                  <Check
-                    size={16}
-                    aria-hidden="true"
-                    className="shrink-0 text-emerald-700 dark:text-emerald-400"
-                  />
-                )}
-              </div>
-            ))}
+              />
+            )}
+            <div id={`${id}-listbox`} role="listbox" aria-label={ariaLabel}>
+              {visibleOptions.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-stone-500 dark:text-slate-400">
+                  {noOptionsLabel}
+                </p>
+              ) : (
+                visibleOptions.map((option, index) => (
+                  <div
+                    key={option.value}
+                    id={`${id}-option-${index}`}
+                    data-option-index={index}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={option.value === selectedValue}
+                    aria-disabled={option.disabled || undefined}
+                    data-active={open && active === index ? 'true' : undefined}
+                    className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-800 outline-none transition-colors hover:bg-stone-100 data-[active=true]:bg-emerald-50 dark:text-slate-100 dark:hover:bg-slate-800 dark:data-[active=true]:bg-emerald-900/30 ${option.disabled ? 'cursor-not-allowed opacity-40' : ''}`}
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => choose(index)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        choose(index);
+                      }
+                    }}
+                  >
+                    {option.indicator && (
+                      <span
+                        aria-hidden="true"
+                        className={`size-2 shrink-0 rounded-full ${indicatorClass[option.indicator]}`}
+                      />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">
+                      {option.label}
+                    </span>
+                    {option.value === selectedValue && (
+                      <Check
+                        size={16}
+                        aria-hidden="true"
+                        className="shrink-0 text-emerald-700 dark:text-emerald-400"
+                      />
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>,
           dialogHost ?? document.body,
         )}

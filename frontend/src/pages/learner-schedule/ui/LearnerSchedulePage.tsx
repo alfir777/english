@@ -1,56 +1,168 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Clock3 } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { ScheduleList } from '@/entities/schedule';
 import type { Session } from '@/entities/session';
+import { Select } from '@/shared/ui/Select';
 import {
   CalendarTimeZoneSetting,
   dateTimeLabel,
+  addDays,
+  dateKey,
   initialTimeZone,
+  timeZoneLabel,
 } from '@/features/schedule';
-import { api } from '@/shared/api';
+import { api, mutate } from '@/shared/api';
 import { useLanguage, useUi } from '@/shared/i18n';
 import {
   EmptyState,
   ErrorView,
   Loading,
+  ConfirmDialog,
+  Message,
   WorkspaceHeading,
 } from '@/shared/ui';
 
 export function LearnerSchedulePage({ session }: { session: Session }) {
   const t = useUi();
   const { language } = useLanguage();
+  const query = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const parent = session.user?.role === 'parent';
+  const [childId, setChildId] = useState(searchParams.get('child_id') || '');
   const [timeZone, setTimeZone] = useState(initialTimeZone);
-  const schedule = useQuery({
-    queryKey: ['learner-schedule-upcoming'],
-    queryFn: () => api<ScheduleList>('/schedule/upcoming?limit=20'),
+  const [cancelId, setCancelId] = useState<number | null>(null);
+  const [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showPast, setShowPast] = useState(false);
+  const today = dateKey(new Date(), timeZone);
+  const historyFrom = addDays(today, -44);
+  const children = useQuery({
+    queryKey: ['parent-children'],
+    queryFn: () => api<{ children: { id: number; name: string }[] }>('/parent'),
+    enabled: parent,
   });
+  const schedule = useQuery({
+    queryKey: showPast
+      ? ['learner-schedule-history', historyFrom, today, timeZone]
+      : ['learner-schedule-upcoming', childId],
+    queryFn: () =>
+      showPast
+        ? api<ScheduleList>(
+            `/schedule?date_from=${historyFrom}&date_to=${today}&time_zone=${encodeURIComponent(timeZone)}`,
+          )
+        : api<ScheduleList>(
+            `/schedule/upcoming?limit=20${parent && childId ? `&child_id=${childId}` : ''}`,
+          ),
+    enabled: !parent || !!childId,
+  });
+  const events = useMemo(() => schedule.data?.events || [], [schedule.data]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 lg:px-8">
       <WorkspaceHeading
         eyebrow={session.user?.name}
-        title={t('Мои занятия')}
-        description={t(
-          'Здесь показаны только ваши предстоящие занятия с преподавателем.',
-        )}
+        title={parent ? t('Расписание детей') : t('Мои занятия')}
+        description={
+          parent
+            ? t('Просматривайте занятия детей и управляйте их записями.')
+            : t(
+                'Здесь показаны только ваши предстоящие занятия с преподавателем.',
+              )
+        }
       />
       <div className="mb-5 text-sm text-stone-500 dark:text-slate-400">
-        <CalendarTimeZoneSetting timeZone={timeZone} onChange={setTimeZone} placement="bottom" />
+        <CalendarTimeZoneSetting
+          timeZone={timeZone}
+          onChange={setTimeZone}
+          placement="bottom"
+        />
       </div>
+      {parent && (
+        <div className="mb-4 grid max-w-sm gap-2 text-sm font-medium">
+          <span>{t('Ученик')}</span>
+          <Select
+            ariaLabel={t('Выберите ребёнка')}
+            value={childId}
+            onValueChange={setChildId}
+            options={(children.data?.children || []).map((child) => ({
+              value: String(child.id),
+              label: child.name,
+            }))}
+          />
+          {!children.data?.children.length && !children.isLoading && (
+            <span className="font-normal text-stone-500">
+              {t('Профилей детей пока нет.')}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="mb-4 flex gap-2" role="tablist" aria-label={t('Занятия')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!showPast}
+          onClick={() => setShowPast(false)}
+          className={`rounded-lg px-3 py-2 text-sm ${!showPast ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+        >
+          {t('Предстоящие')}
+        </button>
+        {!parent && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showPast}
+            onClick={() => setShowPast(true)}
+            className={`rounded-lg px-3 py-2 text-sm ${showPast ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+          >
+            {t('Прошедшие')}
+          </button>
+        )}
+        {!showPast && (
+          <Link
+            to={`/book-lesson${parent ? `?child_id=${childId}` : ''}`}
+            className="ml-auto rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white"
+          >
+            {parent
+              ? t('Записать ребёнка на занятие')
+              : t('Записаться на занятие')}
+          </Link>
+        )}
+      </div>
+      <Message error={problem} success={notice} />
       {schedule.isLoading ? (
         <Loading />
       ) : schedule.error ? (
         <ErrorView message={schedule.error.message} />
-      ) : !schedule.data?.events.length ? (
+      ) : !events.length ? (
         <EmptyState
-          title={t('Ближайших занятий пока нет.')}
-          text={t('Когда преподаватель назначит занятие, оно появится здесь.')}
+          title={
+            showPast
+              ? t('Прошедших занятий пока нет.')
+              : t('Ближайших занятий пока нет.')
+          }
+          text={
+            showPast
+              ? t('Завершённые занятия появятся в истории.')
+              : t(
+                  'Запишитесь самостоятельно или дождитесь занятия от преподавателя.',
+                )
+          }
+          action={
+            !showPast ? (
+              <Link
+                to="/book-lesson"
+                className="text-sm font-semibold text-emerald-800"
+              >
+                {t('Записаться на занятие')}
+              </Link>
+            ) : undefined
+          }
         />
       ) : (
         <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
-          {schedule.data.events.map((event) => (
+          {events.map((event) => (
             <div
               key={event.id}
               className="flex flex-wrap items-center gap-4 px-4 py-4 sm:px-5"
@@ -59,7 +171,11 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
                 <CalendarDays size={19} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">{event.title}</p>
+                <p className="font-semibold">
+                  {event.title === 'lesson'
+                    ? t('Английский язык')
+                    : event.title}
+                </p>
                 <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
                   {t('Преподаватель')}: {event.teacher_name}
                 </p>
@@ -70,9 +186,27 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-stone-500 dark:text-slate-400 sm:justify-end">
                   <Clock3 size={13} />
-                  {event.duration_minutes} {t('мин')} · {timeZone}
+                  {event.duration_minutes} {t('мин')} ·{' '}
+                  {timeZoneLabel(timeZone, language)}
                 </p>
               </div>
+              {!showPast && (
+                <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
+                  <Link
+                    to={`/book-lesson?reschedule=${event.id}${parent ? `&child_id=${childId}&teacher_id=${event.teacher_id}` : ''}`}
+                    className="text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
+                  >
+                    {t('Перенести')}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setCancelId(event.id)}
+                    className="text-sm font-medium text-rose-700 hover:underline dark:text-rose-300"
+                  >
+                    {t('Отменить')}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -83,6 +217,33 @@ export function LearnerSchedulePage({ session }: { session: Session }) {
       >
         {t('К обучению')}
       </Link>
+      {cancelId !== null && (
+        <ConfirmDialog
+          title={t('Отменить занятие?')}
+          description={t('Преподаватель получит уведомление об отмене.')}
+          confirmLabel={t('Отменить занятие')}
+          onClose={() => setCancelId(null)}
+          onConfirm={() => {
+            void mutate(
+              `/schedule/booking/events/${cancelId}/cancel`,
+              session.csrf,
+              { child_id: parent ? Number(childId) : undefined },
+            )
+              .then(async () => {
+                setNotice(t('Занятие отменено'));
+                setProblem('');
+                setCancelId(null);
+                await query.invalidateQueries({
+                  queryKey: ['learner-schedule-upcoming'],
+                });
+              })
+              .catch((cause) => {
+                setProblem((cause as Error).message);
+                setCancelId(null);
+              });
+          }}
+        />
+      )}
     </div>
   );
 }

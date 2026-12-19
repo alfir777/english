@@ -75,4 +75,13 @@ MESSAGES = {
     "schedule_conflict": "Время пересекается с другим занятием или блоком недоступности",
     "schedule_event_not_found": "Интервал расписания не найден",
     "schedule_event_cancelled": "Отменённый интервал нельзя редактировать",
+    "invalid_booking_settings": "Проверьте часовой пояс и рабочие интервалы",
+    "invalid_booking_range": "Выберите период не длиннее 31 дня",
+    "invalid_booking_learner": "Выберите профиль ученика",
+    "active_teacher_connection_not_found": "Нет активной связи с этим преподавателем",
+    "booking_disabled": "Преподаватель временно отключил запись",
+    "booking_slot_unavailable": "Это время уже недоступно. Выберите другой интервал",
+    "booking_not_found": "Занятие не найдено",
+    "booking_cancellation_deadline_passed": "Срок отмены занятия истёк",
+    "booking_reschedule_deadline_passed": "Срок переноса занятия истёк",
 }
