@@ -8,9 +8,10 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
 import '@fullcalendar/react/themes/breezy/palettes/emerald.css';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Repeat } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Repeat, Settings2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { ScheduleEvent, ScheduleList } from '@/entities/schedule';
 import type { Session } from '@/entities/session';
 import type { StudentList } from '@/entities/student-profile';
@@ -199,6 +200,7 @@ export function TeacherSchedulePage({ session }: { session: Session }) {
               ))}
             </div>
             <button type="button" className={quietButton} onClick={() => create('blocked')}><Clock3 size={15} /><span className="hidden sm:inline">{t('Закрыть время')}</span></button>
+            <Link to="/booking-settings" className={quietButton}><Settings2 size={15} /><span className="hidden sm:inline">{t('Настройки бронирования')}</span></Link>
             <button type="button" className={primaryButton} onClick={() => create('lesson')}><Plus size={16} />{t('Занятие')}</button>
           </div>
         </div>

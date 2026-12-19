@@ -75,4 +75,13 @@ MESSAGES = {
     "schedule_conflict": "This time overlaps another lesson or unavailable interval",
     "schedule_event_not_found": "Schedule interval not found",
     "schedule_event_cancelled": "Cancelled intervals cannot be edited",
+    "invalid_booking_settings": "Check the time zone and working hours",
+    "invalid_booking_range": "Choose a range of up to 31 days",
+    "invalid_booking_learner": "Select a learner profile",
+    "active_teacher_connection_not_found": "You are not connected to this teacher",
+    "booking_disabled": "This teacher has temporarily disabled bookings",
+    "booking_slot_unavailable": "This time is no longer available. Choose another slot",
+    "booking_not_found": "Lesson not found",
+    "booking_cancellation_deadline_passed": "The cancellation deadline has passed",
+    "booking_reschedule_deadline_passed": "The rescheduling deadline has passed",
 }

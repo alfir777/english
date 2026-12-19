@@ -2,8 +2,9 @@
 
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from app.auth.models import UserModel
 from app.core.errors import InvalidInput, ScheduleConflict
@@ -13,6 +14,8 @@ from app.teaching.models import (
     RecurringLessonSeriesModel,
     ScheduleEventModel,
     StudentProfileModel,
+    TeacherBookingExceptionModel,
+    TeacherBookingSettingsModel,
     TutorStudentLinkModel,
 )
 
@@ -33,6 +36,110 @@ def event_value(
 
 
 class ScheduleRepositoryMixin:
+    def teachers_with_recurring_lessons(self) -> list[int]:
+        return list(self.db.scalars(select(RecurringLessonSeriesModel.teacher_id).where(
+            RecurringLessonSeriesModel.active.is_(True),
+        ).distinct()).all())
+
+    def parent_owns_child(self, parent_id: int, child_id: int) -> bool:
+        return self.db.scalar(select(UserModel.id).where(
+            UserModel.id == child_id, UserModel.parent_id == parent_id,
+            UserModel.role == "child",
+        )) is not None
+
+    def booking_settings(self, teacher_id: int) -> dict | None:
+        row = self.db.get(TeacherBookingSettingsModel, teacher_id)
+        if not row:
+            return None
+        return {key: getattr(row, key) for key in (
+            "teacher_id", "enabled", "time_zone", "weekly_hours", "duration_minutes",
+            "buffer_minutes", "min_notice_minutes", "horizon_days", "cancel_notice_minutes",
+            "reschedule_notice_minutes",
+        )}
+
+    def save_booking_settings(self, teacher_id: int, fields: dict) -> dict:
+        row = self.db.get(TeacherBookingSettingsModel, teacher_id)
+        if row is None:
+            row = TeacherBookingSettingsModel(teacher_id=teacher_id)
+            self.db.add(row)
+        for key, value in fields.items():
+            setattr(row, key, value)
+        self.db.flush()
+        return self.booking_settings(teacher_id)
+
+    def replace_booking_exceptions(self, teacher_id: int, exceptions: list[dict]) -> None:
+        self.db.execute(delete(TeacherBookingExceptionModel).where(
+            TeacherBookingExceptionModel.teacher_id == teacher_id,
+        ))
+        self.db.add_all(TeacherBookingExceptionModel(teacher_id=teacher_id, **item)
+                        for item in exceptions)
+
+    def booking_exceptions(self, teacher_id: int, date_from: str, date_to: str) -> list[dict]:
+        rows = self.db.scalars(select(TeacherBookingExceptionModel).where(
+            TeacherBookingExceptionModel.teacher_id == teacher_id,
+            TeacherBookingExceptionModel.local_date >= date_from,
+            TeacherBookingExceptionModel.local_date <= date_to,
+        ).order_by(TeacherBookingExceptionModel.local_date,
+                   TeacherBookingExceptionModel.starts_at)).all()
+        return [{"local_date": row.local_date, "starts_at": row.starts_at,
+                 "ends_at": row.ends_at, "available": row.available} for row in rows]
+
+    def booking_teachers(self, account_id: int) -> list[dict]:
+        rows = self.db.execute(
+            select(StudentProfileModel, UserModel.name)
+            .join(TutorStudentLinkModel,
+                (TutorStudentLinkModel.tutor_id == StudentProfileModel.tutor_id)
+                & (TutorStudentLinkModel.student_id == StudentProfileModel.account_id))
+            .join(UserModel, UserModel.id == StudentProfileModel.tutor_id)
+            .where(StudentProfileModel.account_id == account_id,
+                   StudentProfileModel.archived.is_(False),
+                   TutorStudentLinkModel.status == "active")
+            .order_by(UserModel.name)
+        ).all()
+        return [{"teacher_id": profile.tutor_id, "teacher_name": teacher_name,
+                 "profile_id": profile.id, "student_name": profile.name}
+                for profile, teacher_name in rows]
+
+    def child_profile_for_teacher(self, parent_id: int, child_id: int, teacher_id: int) -> dict | None:
+        row = self.db.execute(
+            select(StudentProfileModel, UserModel.name)
+            .join(UserModel, UserModel.id == StudentProfileModel.tutor_id)
+            .join(TutorStudentLinkModel,
+                (TutorStudentLinkModel.tutor_id == StudentProfileModel.tutor_id)
+                & (TutorStudentLinkModel.student_id == StudentProfileModel.account_id))
+            .where(StudentProfileModel.account_id == child_id,
+                   StudentProfileModel.tutor_id == teacher_id,
+                   StudentProfileModel.archived.is_(False),
+                   TutorStudentLinkModel.status == "active",
+                   UserModel.role == "teacher")
+        ).first()
+        child = self.db.get(UserModel, child_id)
+        if not row or not child or child.parent_id != parent_id or child.role != "child":
+            return None
+        profile, teacher_name = row
+        return {"teacher_id": teacher_id, "teacher_name": teacher_name,
+                "profile_id": profile.id, "student_name": profile.name,
+                "account_id": child_id}
+
+    def learner_profile_for_teacher(self, account_id: int, teacher_id: int) -> dict | None:
+        row = self.db.execute(
+            select(StudentProfileModel, UserModel.name)
+            .join(UserModel, UserModel.id == StudentProfileModel.tutor_id)
+            .join(TutorStudentLinkModel,
+                (TutorStudentLinkModel.tutor_id == StudentProfileModel.tutor_id)
+                & (TutorStudentLinkModel.student_id == StudentProfileModel.account_id))
+            .where(StudentProfileModel.account_id == account_id,
+                   StudentProfileModel.tutor_id == teacher_id,
+                   StudentProfileModel.archived.is_(False),
+                   TutorStudentLinkModel.status == "active")
+        ).first()
+        if not row:
+            return None
+        profile, teacher_name = row
+        return {"teacher_id": teacher_id, "teacher_name": teacher_name,
+                "profile_id": profile.id, "student_name": profile.name,
+                "account_id": account_id}
+
     def student_profiles_for_account(self, account_id: int) -> list[StudentProfile]:
         rows = self.db.scalars(select(StudentProfileModel).where(
             StudentProfileModel.account_id == account_id,
@@ -153,6 +260,28 @@ class ScheduleRepositoryMixin:
                 ScheduleEventModel.status == "active",
                 ScheduleEventModel.starts_at >= now,
             )
+            .order_by(ScheduleEventModel.starts_at, ScheduleEventModel.id)
+            .limit(limit)
+        ).all()
+        return [event_value(item, teacher_name=teacher_name) for item, teacher_name in rows]
+
+    def upcoming_child_lessons(
+        self, parent_id: int, child_id: int, now: datetime, limit: int,
+    ) -> list[ScheduleEvent]:
+        child = aliased(UserModel)
+        rows = self.db.execute(
+            select(ScheduleEventModel, UserModel.name)
+            .join(StudentProfileModel, StudentProfileModel.id == ScheduleEventModel.profile_id)
+            .join(TutorStudentLinkModel,
+                (TutorStudentLinkModel.tutor_id == ScheduleEventModel.teacher_id)
+                & (TutorStudentLinkModel.student_id == child_id))
+            .join(UserModel, UserModel.id == ScheduleEventModel.teacher_id)
+            .join(child, child.id == StudentProfileModel.account_id)
+            .where(child.id == child_id, StudentProfileModel.account_id == child_id,
+                   child.parent_id == parent_id,
+                   child.role == "child", TutorStudentLinkModel.status == "active",
+                   ScheduleEventModel.kind == "lesson", ScheduleEventModel.status == "active",
+                   ScheduleEventModel.starts_at >= now)
             .order_by(ScheduleEventModel.starts_at, ScheduleEventModel.id)
             .limit(limit)
         ).all()

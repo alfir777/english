@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -159,3 +160,28 @@ class RecurringLessonExceptionModel(Base):
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TeacherBookingSettingsModel(Base):
+    __tablename__ = "teacher_booking_settings"
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    weekly_hours: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(default=60, nullable=False)
+    buffer_minutes: Mapped[int] = mapped_column(default=0, nullable=False)
+    min_notice_minutes: Mapped[int] = mapped_column(default=1440, nullable=False)
+    horizon_days: Mapped[int] = mapped_column(default=60, nullable=False)
+    cancel_notice_minutes: Mapped[int] = mapped_column(default=1440, nullable=False)
+    reschedule_notice_minutes: Mapped[int] = mapped_column(default=1440, nullable=False)
+
+
+class TeacherBookingExceptionModel(Base):
+    __tablename__ = "teacher_booking_exceptions"
+    __table_args__ = (Index("ix_teacher_booking_exception_date", "teacher_id", "local_date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    local_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    starts_at: Mapped[str | None] = mapped_column(String(5))
+    ends_at: Mapped[str | None] = mapped_column(String(5))
+    available: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

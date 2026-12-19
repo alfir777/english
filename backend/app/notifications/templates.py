@@ -11,6 +11,11 @@ class NotificationType(StrEnum):
     HOMEWORK_SUBMITTED = "homework_submitted"
     HOMEWORK_FEEDBACK = "homework_feedback"
     INVITATION_ACCEPTED = "invitation_accepted"
+    LESSON_BOOKED = "lesson_booked"
+    LESSON_BOOKING_CONFIRMED = "lesson_booking_confirmed"
+    LESSON_REMINDER = "lesson_reminder"
+    LESSON_CANCELLED_BY_LEARNER = "lesson_cancelled_by_learner"
+    LESSON_RESCHEDULED_BY_LEARNER = "lesson_rescheduled_by_learner"
 
 
 TEMPLATES: dict[NotificationType, dict[str, tuple[str, str]]] = {
@@ -42,6 +47,26 @@ TEMPLATES: dict[NotificationType, dict[str, tuple[str, str]]] = {
         "ru": ("Приглашение принято", "{student_name} подключился к вашему кабинету"),
         "en": ("Invitation accepted", "{student_name} connected to your workspace"),
     },
+    NotificationType.LESSON_BOOKED: {
+        "ru": ("Новая запись на занятие", "{student_name} записался(лась) на {date_label}"),
+        "en": ("New lesson booking", "{student_name} booked a lesson for {date_label}"),
+    },
+    NotificationType.LESSON_BOOKING_CONFIRMED: {
+        "ru": ("Запись подтверждена", "Занятие с {teacher_name} назначено на {date_label}"),
+        "en": ("Booking confirmed", "Your lesson with {teacher_name} is scheduled for {date_label}"),
+    },
+    NotificationType.LESSON_REMINDER: {
+        "ru": ("Скоро занятие", "Напоминание: занятие с {teacher_name} состоится {date_label}"),
+        "en": ("Lesson reminder", "Reminder: your lesson with {teacher_name} is on {date_label}"),
+    },
+    NotificationType.LESSON_CANCELLED_BY_LEARNER: {
+        "ru": ("Ученик отменил занятие", "{student_name} отменил(а) занятие"),
+        "en": ("Lesson cancelled", "{student_name} cancelled a lesson"),
+    },
+    NotificationType.LESSON_RESCHEDULED_BY_LEARNER: {
+        "ru": ("Ученик перенёс занятие", "{student_name} выбрал(а) новое время: {date_label}"),
+        "en": ("Lesson rescheduled", "{student_name} chose a new time: {date_label}"),
+    },
 }
 
 
@@ -53,6 +78,11 @@ HREFS = {
     NotificationType.HOMEWORK_SUBMITTED: "/dashboard?view=assignments",
     NotificationType.HOMEWORK_FEEDBACK: "/dashboard?view=assignments",
     NotificationType.INVITATION_ACCEPTED: "/dashboard",
+    NotificationType.LESSON_BOOKED: "/schedule",
+    NotificationType.LESSON_BOOKING_CONFIRMED: "/schedule",
+    NotificationType.LESSON_REMINDER: "/schedule",
+    NotificationType.LESSON_CANCELLED_BY_LEARNER: "/schedule",
+    NotificationType.LESSON_RESCHEDULED_BY_LEARNER: "/schedule",
 }
 
 

@@ -10,6 +10,7 @@ export type ScheduleEvent = {
   profile_id?: number | null;
   student_name?: string | null;
   teacher_name?: string | null;
+  teacher_id?: number;
   notes?: string;
   is_recurring?: boolean;
 };

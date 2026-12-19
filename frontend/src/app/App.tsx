@@ -8,12 +8,14 @@ import {
   RecoveryCodeForm,
 } from '@/features/auth';
 import { ActivateAccountPage } from '@/pages/account-activation';
+import { BookingSettingsPage } from '@/pages/booking-settings';
 import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
 import { InvitationPage } from '@/pages/invitation';
 import { LearnerDashboardPage } from '@/pages/learner-dashboard';
 import { LearnerSchedulePage } from '@/pages/learner-schedule';
 import { LessonPage } from '@/pages/lesson';
+import { LessonBookingPage } from '@/pages/lesson-booking';
 import { LessonEditorPage } from '@/pages/lesson-editor';
 import { ParentDashboardPage } from '@/pages/parent-dashboard';
 import { TeacherDashboardPage } from '@/pages/teacher-dashboard';
@@ -114,8 +116,31 @@ export function App() {
           session.user?.role === 'teacher' && !session.user.is_superuser ? (
             <TeacherSchedulePage session={session} />
           ) : session.user?.role === 'adult' ||
-            session.user?.role === 'child' ? (
+            session.user?.role === 'child' ||
+            session.user?.role === 'parent' ? (
             <LearnerSchedulePage session={session} />
+          ) : (
+            <Navigate to="/dashboard" replace />
+          ),
+        )}
+      />
+      <Route
+        path="/booking-settings"
+        element={requireUser(
+          session.user?.role === 'teacher' && !session.user.is_superuser ? (
+            <BookingSettingsPage session={session} />
+          ) : (
+            <Navigate to="/dashboard" replace />
+          ),
+        )}
+      />
+      <Route
+        path="/book-lesson"
+        element={requireUser(
+          session.user?.role === 'adult' ||
+            session.user?.role === 'child' ||
+            session.user?.role === 'parent' ? (
+            <LessonBookingPage session={session} />
           ) : (
             <Navigate to="/dashboard" replace />
           ),
@@ -161,6 +186,8 @@ export function App() {
     session.user &&
     (location.pathname === '/dashboard' ||
       location.pathname === '/schedule' ||
+      location.pathname === '/booking-settings' ||
+      location.pathname === '/book-lesson' ||
       location.pathname.startsWith('/admin') ||
       location.pathname.startsWith('/lessons/'));
   return workspace ? (

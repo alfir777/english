@@ -42,15 +42,21 @@ export function WorkspaceLayout({
   const teacherItems: Item[] = [
     { label: t('Рабочий журнал'), href: '/dashboard' },
     { label: t('Расписание'), href: '/schedule' },
+    { label: t('Настройки бронирования'), href: '/booking-settings' },
     { label: t('Материалы'), href: '/dashboard?view=materials' },
     { label: t('Задания'), href: '/dashboard?view=assignments' },
   ];
   const learnerItems: Item[] = [
     { label: t('Обучение'), href: '/dashboard' },
     { label: t('Мои занятия'), href: '/schedule' },
+    { label: t('Записаться на занятие'), href: '/book-lesson' },
     { label: t('Домашние задания'), href: '/dashboard?view=assignments' },
   ];
-  const parentItems: Item[] = [{ label: t('Мои дети'), href: '/dashboard' }];
+  const parentItems: Item[] = [
+    { label: t('Мои дети'), href: '/dashboard' },
+    { label: t('Расписание детей'), href: '/schedule' },
+    { label: t('Записать ребёнка на занятие'), href: '/book-lesson' },
+  ];
   const items = admin
     ? adminItems
     : role === 'teacher'
@@ -62,11 +68,15 @@ export function WorkspaceLayout({
     ? location.pathname !== '/admin'
       ? '/admin?section=lessons'
       : `/admin?section=${section}`
-    : location.pathname === '/schedule'
-      ? '/schedule'
-      : view === 'materials' || view === 'assignments'
-        ? `/dashboard?view=${view}`
-        : '/dashboard';
+    : location.pathname === '/booking-settings'
+      ? '/booking-settings'
+      : location.pathname === '/book-lesson'
+        ? '/book-lesson'
+        : location.pathname === '/schedule'
+          ? '/schedule'
+          : view === 'materials' || view === 'assignments'
+            ? `/dashboard?view=${view}`
+            : '/dashboard';
   const area = admin
     ? t('Администрирование')
     : role === 'teacher'

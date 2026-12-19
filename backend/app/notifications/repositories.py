@@ -3,11 +3,31 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.auth.models import UserModel
 from app.core.time import as_utc
 from app.notifications.models import NotificationModel
+from app.teaching.models import ScheduleEventModel, StudentProfileModel
 
 
 class NotificationsRepositoryMixin:
+    def upcoming_lesson_reminders(self, starts_at: datetime, ends_at: datetime) -> list[dict]:
+        rows = self.db.execute(
+            select(ScheduleEventModel, StudentProfileModel.account_id,
+                   StudentProfileModel.name, UserModel.name, UserModel.parent_id)
+            .join(StudentProfileModel, StudentProfileModel.id == ScheduleEventModel.profile_id)
+            .join(UserModel, UserModel.id == ScheduleEventModel.teacher_id)
+            .where(ScheduleEventModel.kind == "lesson",
+                   ScheduleEventModel.status == "active",
+                   ScheduleEventModel.starts_at >= starts_at,
+                   ScheduleEventModel.starts_at < ends_at,
+                   StudentProfileModel.account_id.is_not(None))
+            .order_by(ScheduleEventModel.starts_at)
+        ).all()
+        return [{"event_id": event.id, "account_id": account_id,
+                 "student_name": student_name, "teacher_name": teacher_name,
+                 "parent_id": parent_id, "starts_at": event.starts_at,
+                 "time_zone": event.time_zone} for event, account_id, student_name,
+                 teacher_name, parent_id in rows]
     def create_notification(self, fields: dict) -> None:
         self.db.add(NotificationModel(**fields))
         try:

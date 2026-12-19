@@ -9,11 +9,94 @@ from app.core.entities import User
 from app.core.schemas import CsrfBody
 from app.dependencies import get_repo
 from app.http import localized_response
+from app.teaching.booking import BookingService
 from app.teaching.schedule import ScheduleRepository, ScheduleService
-from app.teaching.schedule_schemas import MoveScheduleEventBody, ScheduleEventBody
+from app.teaching.schedule_schemas import (
+    BookingCancelBody,
+    BookingCreateBody,
+    BookingRescheduleBody,
+    BookingSettingsBody,
+    MoveScheduleEventBody,
+    ScheduleEventBody,
+)
 
 teacher_router = APIRouter(prefix="/teacher/schedule")
 learner_router = APIRouter(prefix="/schedule")
+booking_router = APIRouter(prefix="/schedule/booking")
+
+
+def get_booking(repo: ScheduleRepository = Depends(get_repo)) -> BookingService:
+    return BookingService(repo)
+
+
+@teacher_router.get("/booking-settings")
+def booking_settings(
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    return service.settings(user)
+
+
+@teacher_router.put("/booking-settings")
+def save_booking_settings(
+    request: Request, body: BookingSettingsBody,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    fields = body.model_dump(exclude={"csrf"})
+    fields["weekly_hours"] = [item.model_dump() for item in body.weekly_hours]
+    fields["exceptions"] = [item.model_dump() for item in body.exceptions]
+    return service.save_settings(user, fields)
+
+
+@booking_router.get("/teachers")
+def booking_teachers(
+    child_id: int | None = None,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    return service.teachers(user, child_id)
+
+
+@booking_router.get("/availability")
+def booking_availability(
+    teacher_id: int, date_from: date, date_to: date, time_zone: str,
+    child_id: int | None = None,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    return service.availability(user, teacher_id, date_from, date_to, time_zone, child_id)
+
+
+@booking_router.post("")
+def create_booking(
+    request: Request, body: BookingCreateBody,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    return service.book(user, body.teacher_id, body.starts_at, body.time_zone, body.child_id)
+
+
+@booking_router.post("/events/{event_id}/cancel")
+def cancel_booking(
+    request: Request, event_id: int, body: BookingCancelBody,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    return service.cancel(user, event_id, body.child_id)
+
+
+@booking_router.post("/events/{event_id}/reschedule")
+def reschedule_booking(
+    request: Request, event_id: int, body: BookingRescheduleBody,
+    service: BookingService = Depends(get_booking),
+    user: User | None = Depends(current_user),
+):
+    check_csrf(request, body.csrf)
+    return service.reschedule(user, event_id, body.starts_at, body.time_zone, body.child_id)
 
 
 def get_schedule(repo: ScheduleRepository = Depends(get_repo)) -> ScheduleService:
@@ -92,7 +175,8 @@ def learner_calendar(
 @learner_router.get("/upcoming")
 def learner_upcoming(
     limit: int = 5,
+    child_id: int | None = None,
     service: ScheduleService = Depends(get_schedule),
     user: User | None = Depends(current_user),
 ):
-    return {"events": service.learner_upcoming(user, limit)}
+    return {"events": service.learner_upcoming(user, limit, child_id)}

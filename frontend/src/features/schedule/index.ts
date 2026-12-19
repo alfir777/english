@@ -1,5 +1,6 @@
 export {
   addDays,
+  bookingMonthCells,
   addMonths,
   dateKey,
   dateTimeLabel,
