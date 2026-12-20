@@ -32,6 +32,9 @@ class Exercise:
     answer: str
     explanation: str
     lesson_published: bool = False
+    source_block_position: int | None = None
+    lesson_owner_id: int | None = None
+    lesson_archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,15 @@ class Lesson:
     published: bool
     exercises: tuple[Exercise, ...]
     archived: bool = False
+    material_uid: str = ""
+    owner_id: int | None = None
+    category: str = "grammar"
+    topic: str = "General"
+    topic_position: int = 0
+    material_position: int = 0
+    duration_minutes: int | None = None
+    content_schema_version: int = 1
+    content_blocks: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)

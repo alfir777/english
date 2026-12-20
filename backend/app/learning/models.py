@@ -1,11 +1,13 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -34,12 +36,27 @@ class LessonModel(Base):
     homework: Mapped[str] = mapped_column(Text, default="")
     published: Mapped[bool] = mapped_column(Boolean, default=False)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Library metadata is additive so existing lessons, assignments and attempts
+    # retain their primary keys and relationships.
+    material_uid: Mapped[str] = mapped_column(String(120), nullable=False, default=lambda: f"material-{uuid4()}")
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(24), nullable=False, default="grammar")
+    topic: Mapped[str] = mapped_column(String(160), nullable=False, default="General")
+    topic_position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    material_position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    content_schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    content_blocks: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
     exercises: Mapped[list["ExerciseModel"]] = relationship(
         back_populates="lesson",
         cascade="all, delete-orphan",
         order_by="ExerciseModel.position",
     )
-    __table_args__ = (UniqueConstraint("level", "position"),)
+    __table_args__ = (
+        UniqueConstraint("level", "position"),
+        Index("uq_lessons_material_uid", "material_uid", unique=True),
+        Index("ix_lessons_library_location", "category", "level", "topic_position", "material_position"),
+    )
 
 
 class ExerciseModel(Base):
@@ -52,6 +69,7 @@ class ExerciseModel(Base):
     options: Mapped[list[str]] = mapped_column(JSON, default=list)
     answer: Mapped[str] = mapped_column(String(300))
     explanation: Mapped[str] = mapped_column(Text)
+    source_block_position: Mapped[int | None] = mapped_column(Integer)
     lesson: Mapped["LessonModel"] = relationship(back_populates="exercises")
 
 

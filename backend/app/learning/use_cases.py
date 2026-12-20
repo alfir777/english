@@ -19,7 +19,7 @@ class LearningService:
         learner = require_role(user, "adult", "child")
         assignments = self.repo.assignments_for_learner(learner.id)
         return {
-            "lessons": [lesson_data(x) for x in self.repo.lessons(published_only=True)],
+            "lessons": [lesson_data(x) for x in self.repo.lessons_for_learner(learner.id)],
             "progress": self.repo.progress(learner.id),
             "assignments": [
                 {
@@ -46,6 +46,20 @@ class LearningService:
             )
         ):
             raise NotFound("lesson_not_found")
+        if (
+            lesson.owner_id is not None
+            and not viewer.is_superuser
+            and viewer.role == "teacher"
+            and lesson.owner_id != viewer.id
+        ):
+            raise NotFound("lesson_not_found")
+        if lesson.owner_id is not None and viewer.role != "teacher":
+            if (
+                not lesson.published
+                or lesson.archived
+                or not self.repo.has_assignment_for_learner(viewer.id, lesson_id)
+            ):
+                raise NotFound("lesson_not_found")
         latest = {}
         if viewer.role != "teacher":
             for attempt in self.repo.latest_attempts(viewer.id, lesson_id):
@@ -62,9 +76,12 @@ class LearningService:
     ) -> dict:
         learner = require_role(learner, "adult", "child")
         exercise = self.repo.exercise(exercise_id)
-        if not exercise or (
+        if not exercise or exercise.lesson_archived or (
             not exercise.lesson_published
-            and not self.repo.has_assignment_for_learner(learner.id, exercise.lesson_id)
+            and (
+                exercise.lesson_owner_id is None
+                or not self.repo.has_assignment_for_learner(learner.id, exercise.lesson_id)
+            )
         ):
             raise NotFound("exercise_not_found")
         answer, correct = grade_answer(exercise, answer)
@@ -104,12 +121,21 @@ def seed_lessons(repo: LearningRepository, content: list[dict]) -> int:
     for item in content:
         if repo.lesson_at(item["level"], item["position"]):
             continue
+        fields = {key: value for key, value in item.items() if key != "content_blocks"}
+        fields.update({
+            "category": fields.get("category", "grammar"),
+            "topic": fields.get("topic", item["title"]),
+            "content_schema_version": 1,
+            "content_blocks": item["content_blocks"],
+            "theory": "",
+            "adult_examples": "",
+            "child_examples": "",
+            "homework": item.get("homework", ""),
+        })
         lesson = repo.create_lesson(
-            {key: value for key, value in item.items() if key != "exercises"}
-            | {"published": False}
+            fields | {"published": False}
         )
-        for exercise in item["exercises"]:
-            repo.create_exercise(lesson.id, exercise)
+        repo.replace_block_exercises(lesson.id, fields["content_blocks"])
         created += 1
     repo.commit()
     return created
