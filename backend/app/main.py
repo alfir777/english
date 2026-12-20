@@ -20,6 +20,7 @@ from app.core.database import SessionLocal
 from app.core.errors import (
     ApplicationError,
     Forbidden,
+    InvalidInput,
     NotFound,
     ScheduleConflict,
     Unauthenticated,
@@ -82,6 +83,7 @@ async def access_context_guard(request: Request, call_next):
             "/api/v1/account",
             "/api/v1/reports",
             "/api/v1/schedule/booking",
+            "/api/v1/library",
         )
         local_preview_path = (
             f"/api/v1/teacher/students/{request.session.get('context_profile_id')}/preview"
@@ -179,12 +181,28 @@ def application_error_handler(request: Request, error: ApplicationError):
             status_code=status,
             headers={"Content-Language": language, "Vary": "Accept-Language"},
         )
+    if isinstance(error, InvalidInput) and error.errors:
+        language = preferred_language(request.headers.get("accept-language"))
+        return JSONResponse(
+            {"detail": message_for(str(error), language), "errors": error.errors},
+            status_code=status,
+            headers={"Content-Language": language, "Vary": "Accept-Language"},
+        )
     return localized_error(request, str(error), status)
 
 
 @app.exception_handler(RequestValidationError)
-def validation_error_handler(request: Request, _: RequestValidationError):
-    return localized_error(request, "invalid_form", 422)
+def validation_error_handler(request: Request, error: RequestValidationError):
+    language = preferred_language(request.headers.get("accept-language"))
+    issues = [
+        {"loc": list(item.get("loc", ())), "type": item.get("type", "invalid")}
+        for item in error.errors()
+    ]
+    return JSONResponse(
+        {"detail": message_for("invalid_form", language), "errors": issues},
+        status_code=422,
+        headers={"Content-Language": language, "Vary": "Accept-Language"},
+    )
 
 
 @app.exception_handler(Exception)

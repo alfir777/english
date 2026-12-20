@@ -98,11 +98,11 @@ class AdminService:
 
     def lessons(self, actor: User | None) -> list[dict]:
         require_admin(actor)
-        return [lesson_data(item, include_answers=True) for item in self.repo.lessons()]
+        return [lesson_data(item, include_answers=True) for item in self.repo.lessons() if item.owner_id is None]
 
     def overview(self, actor: User | None) -> dict:
         require_admin(actor)
-        lessons = self.repo.lessons()
+        lessons = [item for item in self.repo.lessons() if item.owner_id is None]
         return {
             "registrations": self.repo.registration_count(),
             "materials": len(lessons),
@@ -120,7 +120,7 @@ class AdminService:
     def lesson(self, actor: User | None, lesson_id: int) -> dict:
         require_admin(actor)
         item = self.repo.lesson(lesson_id)
-        if item is None:
+        if item is None or item.owner_id is not None:
             raise NotFound("lesson_not_found")
         return lesson_data(item, include_answers=True)
 
@@ -129,7 +129,7 @@ class AdminService:
     ) -> dict:
         actor = require_admin(actor)
         item = self.repo.lesson(lesson_id)
-        if item is None:
+        if item is None or item.owner_id is not None:
             raise NotFound("lesson_not_found")
         if status == "published":
             if not validate_lesson_fields(vars(item)):
@@ -154,7 +154,7 @@ class AdminService:
     def delete_lesson(self, actor: User | None, lesson_id: int) -> None:
         actor = require_admin(actor)
         item = self.repo.lesson(lesson_id)
-        if item is None:
+        if item is None or item.owner_id is not None:
             raise NotFound("lesson_not_found")
         if item.published or self.repo.lesson_has_activity(lesson_id):
             raise Forbidden("lesson_in_use")

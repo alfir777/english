@@ -20,6 +20,8 @@ from app.core.schemas import CsrfBody
 from app.core.security import hasher
 from app.core.serializers import public_user
 from app.dependencies import get_repo
+from app.learning.library import LibraryService
+from app.learning.library_schemas import LibraryMaterialBody, LibraryMaterialPatchBody
 from app.repositories import SqlAlchemyRepository
 from app.teaching.schemas import ExerciseBody, LessonBody, NewLessonBody, SignupBody
 from app.teaching.use_cases import TeacherService
@@ -35,6 +37,59 @@ from .schemas import (
 from .use_cases import AdminService
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/library/structure")
+def admin_library_structure(
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    return LibraryService(repo).structure(actor)
+
+
+@router.get("/library/materials")
+def admin_library_materials(
+    q: str = Query(default="", max_length=100),
+    level: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    topic: str | None = Query(default=None, max_length=160),
+    status: str | None = Query(default=None),
+    sort: str = Query(default="position"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    return LibraryService(repo).list_materials(
+        actor, query=q, level=level, category=category, topic=topic,
+        library_type="system", status=status, offset=offset, limit=limit,
+        sort=sort,
+    )
+
+
+@router.get("/library/materials/{material_id}")
+def admin_library_material(
+    material_id: int, actor: User = Depends(current_admin),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    return LibraryService(repo).material(actor, material_id)
+
+
+@router.post("/library/materials")
+def create_admin_library_material(
+    request: Request, body: LibraryMaterialBody,
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    return LibraryService(repo).create(actor, body.model_dump(exclude={"csrf"}))
+
+
+@router.patch("/library/materials/{material_id}")
+def update_admin_library_material(
+    request: Request, material_id: int, body: LibraryMaterialPatchBody,
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    fields = body.model_dump(exclude={"csrf"}, exclude_unset=True, exclude_none=True)
+    return LibraryService(repo).update(actor, material_id, fields)
 
 
 @router.post("/users/{user_id}/impersonate")

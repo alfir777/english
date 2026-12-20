@@ -21,6 +21,8 @@ from app.core.schemas import CsrfBody
 from app.core.serializers import public_user
 from app.dependencies import get_repo
 from app.http import localized_response
+from app.learning.library import LibraryService
+from app.learning.library_schemas import LibraryMaterialBody, LibraryMaterialPatchBody
 from app.repositories import SqlAlchemyRepository
 from app.teaching.dependencies import get_student_service, get_teacher
 from app.teaching.schemas import (
@@ -132,6 +134,37 @@ def teacher_dashboard(
     user: User | None = Depends(current_user),
 ):
     return teacher.dashboard(user)
+
+
+@router.post("/library/materials")
+def create_library_material(
+    request: Request, body: LibraryMaterialBody,
+    user: User | None = Depends(current_user),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    return LibraryService(repo).create(user, body.model_dump(exclude={"csrf"}))
+
+
+@router.patch("/library/materials/{material_id}")
+def update_library_material(
+    request: Request, material_id: int, body: LibraryMaterialPatchBody,
+    user: User | None = Depends(current_user),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    fields = body.model_dump(exclude={"csrf"}, exclude_unset=True, exclude_none=True)
+    return LibraryService(repo).update(user, material_id, fields)
+
+
+@router.post("/library/materials/{material_id}/copy")
+def copy_library_material(
+    request: Request, material_id: int, body: CsrfBody,
+    user: User | None = Depends(current_user),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    return LibraryService(repo).copy_system(user, material_id)
 
 
 @router.post("/assignments")

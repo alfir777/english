@@ -71,7 +71,10 @@ class TeacherService:
             or not self.repo.active_link(teacher.id, learner.id)
         ):
             raise NotFound("assignment_not_found")
-        if not lesson or not lesson.published:
+        if (
+            not lesson or not lesson.published
+            or (lesson.owner_id is not None and lesson.owner_id != teacher.id)
+        ):
             raise InvalidInput("invalid_assignment")
         assignment_id = self.repo.create_assignment(learner.id, teacher.id, lesson.id)
         self.repo.commit()
@@ -151,7 +154,7 @@ class TeacherService:
         if not teacher.is_superuser:
             raise Forbidden("access_denied")
         lesson = self.repo.lesson(lesson_id)
-        if not lesson:
+        if not lesson or lesson.owner_id is not None:
             raise NotFound("lesson_not_found")
         if lesson.archived or self.repo.lesson_has_activity(lesson_id):
             raise Forbidden("lesson_in_use")
@@ -178,7 +181,10 @@ class TeacherService:
         exercise = self.repo.exercise(exercise_id)
         if not exercise:
             raise NotFound("exercise_not_found")
-        if self.repo.lesson(exercise.lesson_id).archived:
+        lesson = self.repo.lesson(exercise.lesson_id)
+        if lesson.owner_id is not None:
+            raise NotFound("exercise_not_found")
+        if lesson.archived:
             raise Forbidden("archived_lesson")
         if self.repo.lesson_has_activity(exercise.lesson_id):
             raise Forbidden("lesson_in_use")
@@ -196,6 +202,8 @@ class TeacherService:
             raise Forbidden("access_denied")
         lesson = self.repo.lesson(lesson_id)
         if not lesson:
+            raise NotFound("lesson_not_found")
+        if lesson.owner_id is not None:
             raise NotFound("lesson_not_found")
         if lesson.archived or self.repo.lesson_has_activity(lesson_id):
             raise Forbidden("lesson_in_use")

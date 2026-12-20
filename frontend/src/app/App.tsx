@@ -13,6 +13,7 @@ import { AdminLessonPreviewPage, AdminPage } from '@/pages/admin';
 import { HomePage } from '@/pages/home';
 import { InvitationPage } from '@/pages/invitation';
 import { LearnerDashboardPage } from '@/pages/learner-dashboard';
+import { LibraryPage } from '@/pages/library';
 import { LearnerSchedulePage } from '@/pages/learner-schedule';
 import { LessonPage } from '@/pages/lesson';
 import { LessonBookingPage } from '@/pages/lesson-booking';
@@ -183,6 +184,8 @@ export function App() {
         path="/admin"
         element={requireAdmin(<AdminPage session={session} />)}
       />
+      <Route path="/admin/library" element={requireAdmin(<LibraryPage session={session} />)} />
+      <Route path="/teacher/library" element={requireUser(session.user?.role === 'teacher' ? <LibraryPage session={session} /> : <Navigate to="/dashboard" replace />)} />
       <Route
         path="/admin/lessons/:id"
         element={requireAdmin(<LessonEditorPage session={session} />)}
@@ -219,6 +222,7 @@ export function App() {
       location.pathname === '/booking-settings' ||
       location.pathname === '/book-lesson' ||
       location.pathname.startsWith('/admin') ||
+      location.pathname.startsWith('/teacher/library') ||
       location.pathname.startsWith('/lessons/'));
   return workspace ? (
     <WorkspaceLayout session={session} refresh={refresh}>

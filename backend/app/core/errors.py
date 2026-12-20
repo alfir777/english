@@ -3,7 +3,9 @@ class ApplicationError(Exception):
 
 
 class InvalidInput(ApplicationError):
-    pass
+    def __init__(self, key: str, *, errors: list[dict] | None = None):
+        self.errors = errors or []
+        super().__init__(key)
 
 
 class ScheduleConflict(InvalidInput):
