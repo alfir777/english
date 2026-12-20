@@ -4,13 +4,15 @@ export function DataTableToolbar({
   children,
   resultCount,
   resultLabel,
+  className = '',
 }: {
   children: ReactNode;
   resultCount?: number;
   resultLabel?: (count: number) => string;
+  className?: string;
 }) {
   return (
-    <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center">
+    <div className={`mb-4 flex flex-col gap-2 md:flex-row md:items-center ${className}`}>
       <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center">
         {children}
       </div>

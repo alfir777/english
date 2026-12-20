@@ -270,14 +270,17 @@ export function AdminPage({ session }: { session: Session }) {
               {t('Создать пользователя')}
             </button>
           ) : section === 'lessons' ? (
-            <button
-              type="button"
-              className={primaryButton}
-              onClick={() => setDrawer({ kind: 'create-lesson' })}
-            >
-              <Plus size={16} />
-              {t('Добавить новый урок')}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/admin/library" className={quietButton}>{t('Структура библиотеки')}</Link>
+              <button
+                type="button"
+                className={primaryButton}
+                onClick={() => setDrawer({ kind: 'create-lesson' })}
+              >
+                <Plus size={16} />
+                {t('Добавить новый урок')}
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -604,7 +607,7 @@ export function AdminPage({ session }: { session: Session }) {
                             {t('Предпросмотр')}
                           </Link>
                           {!lesson.archived && (
-                            <Link to={`/admin/lessons/${lesson.id}`}>
+                            <Link to={`/admin/library?edit=${lesson.id}`}>
                               {t('Редактировать')}
                             </Link>
                           )}

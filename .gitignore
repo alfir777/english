@@ -4,7 +4,11 @@ __pycache__/
 *.db
 *.dump
 .env
-docs/
+docs/*
+!docs/
+!docs/learning-library.md
+!docs/learning-material-v1.example.json
+!docs/learning-material-v1.schema.json
 frontend/node_modules/
 frontend/.vite/
 frontend/dist/

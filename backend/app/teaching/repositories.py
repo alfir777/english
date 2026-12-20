@@ -1,11 +1,11 @@
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import selectinload
 
 from app.auth.models import UserModel
 from app.auth.repositories import user_value
 from app.core.entities import Assignment, User
 from app.core.time import utcnow
-from app.learning.models import HomeworkSubmission
+from app.learning.models import HomeworkSubmission, LessonModel
 from app.teaching.entities import StudentInvitation, StudentNote, StudentProfile
 from app.teaching.models import (
     AssignmentModel,
@@ -315,9 +315,12 @@ class TeachingRepositoryMixin:
 
     def has_assignment_for_learner(self, learner_id: int, lesson_id: int) -> bool:
         return self.db.scalar(
-            select(AssignmentModel.id).where(
+            select(AssignmentModel.id)
+            .join(LessonModel, LessonModel.id == AssignmentModel.lesson_id)
+            .where(
                 AssignmentModel.learner_id == learner_id,
                 AssignmentModel.lesson_id == lesson_id,
+                or_(LessonModel.owner_id.is_(None), AssignmentModel.teacher_id == LessonModel.owner_id),
             ).limit(1)
         ) is not None
 

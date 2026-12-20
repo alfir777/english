@@ -10,6 +10,7 @@ from app.core.errors import NotFound
 from app.core.security import hasher
 from app.core.types import AppConfig
 from app.families.use_cases import FamilyService
+from app.learning.library import LibraryService
 from app.learning.use_cases import LearningService, seed_lessons
 from app.repositories import SqlAlchemyRepository
 from app.teaching.models import TutorStudentLinkModel
@@ -47,11 +48,10 @@ def test_learning_use_cases_and_family_isolation():
 
         lesson = repo.lesson_at("A1", 1)
         assert lesson is not None
-        teaching.edit_lesson(teacher, lesson.id, {
-            "title": lesson.title, "objective": lesson.objective, "theory": lesson.theory,
-            "adult_examples": lesson.adult_examples, "child_examples": lesson.child_examples,
-            "homework": lesson.homework, "published": True,
-        })
+        library = LibraryService(repo)
+        assert lesson.content_blocks
+        assert {exercise.kind for exercise in lesson.exercises} == {"choice", "text"}
+        library.update(teacher, lesson.id, {"published": True})
         exercise = repo.lesson(lesson.id).exercises[0]
         assert learning.submit_attempt(child, exercise.id, exercise.answer)["correct"]
         assert learning.dashboard(child)["progress"][lesson.id]["passed"] == 1

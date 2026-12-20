@@ -1,0 +1,27 @@
+{
+  "content_schema_version": 1,
+  "material_uid": "b1-grammar-present-simple-v1",
+  "level": "B1",
+  "category": "grammar",
+  "topic": "Present Simple",
+  "topic_position": 10,
+  "material_position": 10,
+  "title": "Present Simple",
+  "objective": "Use the present simple to describe routines and facts.",
+  "duration_minutes": 20,
+  "content_blocks": [
+    { "type": "explanation", "heading": "Form", "text": "Use the base verb. Add -s for he, she and it." },
+    { "type": "examples", "items": [{ "input": "I work every day.", "output": "She works every day." }] },
+    { "type": "table", "columns": ["Subject", "Verb"], "rows": [["I / you / we / they", "work"], ["he / she / it", "works"]] },
+    { "type": "vocabulary", "items": [{ "word": "usually", "translation": "обычно", "example": "I usually walk to school." }] },
+    { "type": "reading", "title": "A weekday", "text": "Mia gets up at seven. She walks to school." },
+    { "type": "questions", "items": ["What time does Mia get up?"] },
+    { "type": "choice", "prompt": "Choose the correct form: She ___ English.", "options": ["study", "studies"], "answer": "studies", "explanation": "Use -ies after a consonant + y." },
+    { "type": "multiple_choice", "prompt": "Select the routine sentences.", "options": ["I play tennis on Fridays.", "She is playing now.", "They visit us every week."], "answers": ["I play tennis on Fridays.", "They visit us every week."] },
+    { "type": "fill_gaps", "prompt": "He ___ (watch) TV in the evening.", "answers": ["watches"] },
+    { "type": "matching", "prompt": "Match the subject and verb.", "pairs": [{ "left": "I", "right": "work" }, { "left": "She", "right": "works" }] },
+    { "type": "free_response", "prompt": "Write three sentences about your routine.", "teacher_notes": "Check third-person endings." },
+    { "type": "speaking", "prompt": "Describe your weekday routine.", "follow_up": ["What do you do before school?", "What do you do in the evening?"] },
+    { "type": "media", "title": "Listening practice", "url": "https://example.org/listening", "media_kind": "audio" }
+  ]
+}

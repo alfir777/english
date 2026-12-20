@@ -16,6 +16,7 @@ from app.core.database import Base
 from app.core.errors import Forbidden, Unauthenticated
 from app.core.security import hasher
 from app.core.types import AppConfig
+from app.learning.library import LibraryService
 from app.learning.use_cases import LearningService
 from app.repositories import SqlAlchemyRepository
 from app.teaching.models import TutorStudentLinkModel
@@ -163,6 +164,32 @@ def test_archived_assigned_lesson_keeps_learner_access():
         with pytest.raises(Forbidden):
             admin_service.delete_lesson(admin, lesson_id)
     engine.dispose()
+
+
+def test_admin_status_action_publishes_block_material():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            repo = SqlAlchemyRepository(db)
+            admin = create_teacher(
+                repo, hasher, "admin@example.com", "Admin", "admin-password-123",
+                is_superuser=True,
+            )
+            material = LibraryService(repo).create(admin, {
+                "level": "A1", "category": "grammar", "topic": "Introductions",
+                "title": "Hello", "content_blocks": [
+                    {"type": "explanation", "heading": "Greeting", "text": "Say hello."},
+                ],
+            })
+
+            result = AdminService(repo, hasher).set_lesson_status(
+                admin, material["id"], "published"
+            )
+
+            assert result["published"] is True
+    finally:
+        engine.dispose()
 
 
 def test_async_sqlalchemy_admin_repository():

@@ -950,7 +950,10 @@ export function TeacherDashboardPage({ session }: { session: Session }) {
           {view === 'materials' && (
             <section>
               <div className="mb-4">
-                <h2 className="text-lg font-semibold">{t('Материалы')}</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-semibold">{t('Материалы')}</h2>
+                  <Link to="/teacher/library" className={quietButton}>{t('Моя библиотека')}</Link>
+                </div>
                 <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
                   {learner
                     ? t('Назначьте урок выбранному ученику.')

@@ -1,0 +1,9 @@
+# Learning library content format
+
+Library metadata and typed content are attached to the existing `lessons` and `exercises` records. `material_uid` is the stable, unique import identity; a re-import should update by this value rather than by a database ID. Existing lesson, assignment, exercise, attempt, and homework IDs are preserved by migration `0011_learning_library`.
+
+The versioned JSON Schema is [`learning-material-v1.schema.json`](learning-material-v1.schema.json), and [`learning-material-v1.example.json`](learning-material-v1.example.json) demonstrates every supported block kind. The backend Pydantic definitions in `backend/app/learning/content_schema.py` are the source validator used by the material API and intended for the future editor/importer. Increment `content_schema_version` and publish a new schema file when changing the format; do not reinterpret existing block payloads in place.
+
+Categories are `grammar`, `vocabulary`, `listening`, `reading`, `speaking`, and `writing`; levels are CEFR `A1` through `C2`. Materials are system-owned when `owner_id` is null, otherwise they belong to that teacher. Students see published system materials and published personal materials assigned by their owning teacher. Teachers can copy a published system material; the copy receives a new UID and new exercise IDs, leaving the source and existing learner history untouched.
+
+Interactive `choice` blocks are projected onto the existing `ExerciseModel` and answer-checking path; their answers and explanations stay private in learner responses. Other practice prompt blocks remain typed content; the current exercise engine continues to grade the existing choice/text exercise records. File upload is intentionally not part of this format/API change; `media` blocks currently hold external links.
