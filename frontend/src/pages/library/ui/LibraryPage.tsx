@@ -7,6 +7,7 @@ import type { LearningContentBlock } from '@/entities/lesson';
 import { api, mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { MaterialEditor, type MaterialDraft } from './MaterialEditor';
+import { TeacherLibraryCatalog } from './TeacherLibraryCatalog';
 import {
   EmptyState,
   ErrorView,
@@ -60,7 +61,7 @@ export function LibraryPage({ session }: { session: Session }) {
   const isAdmin = Boolean(session.user?.is_superuser);
   const root = isAdmin ? '/admin/library' : '/teacher/library';
   const readRoot = isAdmin ? root : '/library';
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [level, setLevel] = useState('all');
   const [category, setCategory] = useState('all');
   const [topic, setTopic] = useState('all');
@@ -75,22 +76,39 @@ export function LibraryPage({ session }: { session: Session }) {
   const [toast, setToast] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
+  const teacherLibraryType = searchParams.get('library') === 'personal' ? 'personal' : 'system';
+  const requestedCategory = searchParams.get('category') ?? categories[0];
+  const requestedLevel = searchParams.get('level') ?? 'A1';
+  const teacherCategory = categories.includes(requestedCategory) ? requestedCategory : categories[0];
+  const teacherLevel = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(requestedLevel) ? requestedLevel : 'A1';
+  const teacherTopic = searchParams.get('topic') ?? '';
   const requestedEditId = Number(searchParams.get('edit'));
   const structure = useQuery({
     queryKey: ['library', 'structure', isAdmin],
     queryFn: () => api<Structure>(`${readRoot}/structure`),
   });
   const query = useMemo(() => {
-    const params = new URLSearchParams({ offset: String(page * 50), limit: '50' });
+    const params = new URLSearchParams({ offset: String(page * (isAdmin ? 50 : 100)), limit: isAdmin ? '50' : '100' });
     if (search.trim()) params.set('q', search.trim());
-    if (level !== 'all') params.set('level', level);
-    if (category !== 'all') params.set('category', category);
-    if (topic !== 'all') params.set('topic', topic);
-    if (type !== 'all') params.set('type', type);
-    if (status !== 'all') params.set('status', status);
-    params.set('sort', sort);
+    if (isAdmin) {
+      if (level !== 'all') params.set('level', level);
+      if (category !== 'all') params.set('category', category);
+      if (topic !== 'all') params.set('topic', topic);
+      if (type !== 'all') params.set('type', type);
+      if (status !== 'all') params.set('status', status);
+      params.set('sort', sort);
+    } else {
+      params.set('type', teacherLibraryType);
+      params.set('sort', 'title');
+      if (teacherLibraryType === 'system') params.set('status', 'published');
+      if (!search.trim()) {
+        params.set('category', teacherCategory);
+        params.set('level', teacherLevel);
+        if (teacherTopic) params.set('topic', teacherTopic);
+      }
+    }
     return params.toString();
-  }, [category, level, page, search, sort, status, topic, type]);
+  }, [category, isAdmin, level, page, search, sort, status, teacherCategory, teacherLevel, teacherLibraryType, teacherTopic, topic, type]);
   const materials = useQuery({
     queryKey: ['library', 'materials', isAdmin, query],
     queryFn: () => api<MaterialPage>(`${readRoot}/materials?${query}`),
@@ -102,6 +120,9 @@ export function LibraryPage({ session }: { session: Session }) {
       setSearchParams((current) => { current.delete('edit'); return current; }, { replace: true });
     }).catch((error: Error) => setProblem(error.message));
   }, [readRoot, requestedEditId, setSearchParams]);
+  useEffect(() => {
+    setSearch(searchParams.get('q') ?? '');
+  }, [searchParams]);
   const topics = structure.data?.topics
     .filter((item) => (category === 'all' || item.category === category) && (level === 'all' || item.level === level))
     .flatMap((item) => item.items) ?? [];
@@ -189,8 +210,20 @@ export function LibraryPage({ session }: { session: Session }) {
     setProblem('');
   }
 
+  function updateTeacherNavigation(values: Record<string, string | null>) {
+    setPage(0);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(values)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      return next;
+    }, { replace: true });
+  }
+
   const editor = editing === 'new'
-    ? { title: '', level: 'A1', category: 'grammar', topic: '', topic_position: 0, material_position: 0, objective: '', duration_minutes: null, content_blocks: [initialBlock()], published: false, archived: false, library_type: isAdmin ? 'system' as const : 'personal' as const, can_edit: true }
+    ? { title: '', level: teacherLevel, category: teacherCategory, topic: '', topic_position: 0, material_position: 0, objective: '', duration_minutes: null, content_blocks: [initialBlock()], published: false, archived: false, library_type: isAdmin ? 'system' as const : 'personal' as const, can_edit: true }
     : editing;
 
   if (editing && editor) return <MaterialEditor
@@ -200,9 +233,34 @@ export function LibraryPage({ session }: { session: Session }) {
     topics={uniqueTopics}
     initialPreview={previewRequested}
     saving={saving}
-    error={problem}
+    error={problem || materials.error?.message || structure.error?.message || ''}
     onSave={saveMaterial}
     onClose={() => setEditing(null)}
+  />;
+
+  if (!isAdmin) return <TeacherLibraryCatalog
+    items={materials.data?.items ?? []}
+    total={materials.data?.total ?? 0}
+    loading={materials.isLoading || structure.isLoading}
+    libraryType={teacherLibraryType}
+    category={teacherCategory}
+    level={teacherLevel}
+    topic={teacherTopic}
+    search={search}
+    page={page}
+    onLibraryType={(value) => updateTeacherNavigation({ library: value, topic: null })}
+    onCategory={(value) => updateTeacherNavigation({ category: value, topic: null })}
+    onLevel={(value) => updateTeacherNavigation({ level: value, topic: null })}
+    onTopic={(value) => updateTeacherNavigation({ topic: value || null })}
+    onSearch={(value) => { setSearch(value); updateTeacherNavigation({ q: value || null }); }}
+    onPage={setPage}
+    onCreate={startCreate}
+    onPreview={startPreview}
+    onEdit={startEdit}
+    onCopy={(item) => void copySystem(item)}
+    error={problem}
+    toast={toast}
+    onDismissToast={() => setToast('')}
   />;
 
   return (
@@ -217,7 +275,7 @@ export function LibraryPage({ session }: { session: Session }) {
       {structure.error || materials.error ? <ErrorView message={structure.error?.message || materials.error?.message} /> : null}
       <DataTableToolbar resultCount={materials.data?.total} resultLabel={(count) => t('Найдено материалов: ${}', { value0: count })} className="items-center gap-2">
         <input className={`${field} h-10 w-full md:w-[320px] md:shrink-0`} placeholder={t('Поиск материалов')} aria-label={t('Поиск материалов')} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
-        <Select ariaLabel={t('Уровень')} value={level} onValueChange={(value) => { setLevel(value); setPage(0); }} className="h-10 w-full md:w-[132px] md:shrink-0" options={[{ value: 'all', label: t('Все уровни') }, ...['A1','A2','B1','B2','C1','C2'].map((value) => ({ value, label: value }))]} />
+        <Select ariaLabel={t('Уровень')} value={level} onValueChange={(value) => { setLevel(value); setPage(0); }} className="h-10 w-full md:w-[132px] md:shrink-0" options={[{ value: 'all', label: t('Все уровни') }, ...['A0','A1','A2','B1','B2','C1','C2'].map((value) => ({ value, label: value }))]} />
         <Select ariaLabel={t('Категория')} value={category} onValueChange={(value) => { setCategory(value); setTopic('all'); setPage(0); }} className="h-10 w-full md:w-[172px] md:shrink-0" options={[{ value: 'all', label: t('Все категории') }, ...categories.map((value) => ({ value, label: t(value[0].toUpperCase() + value.slice(1)) }))]} />
         <button ref={filtersRef} type="button" className={`${quietButton} h-10 w-full md:w-auto md:shrink-0`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><Filter size={15}/>{t('Фильтры')}{[topic, type, status, sort].filter((value) => value !== 'all' && value !== 'position').length > 0 && <span className="grid size-5 place-items-center rounded-full bg-emerald-100 text-xs text-emerald-800">{[topic, type, status, sort].filter((value) => value !== 'all' && value !== 'position').length}</span>}</button>
         <AnchoredPopover anchorRef={filtersRef} open={filtersOpen} onClose={() => setFiltersOpen(false)} width={300} height={390} label={t('Фильтры')} className="grid gap-3">

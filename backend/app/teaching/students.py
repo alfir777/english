@@ -18,7 +18,7 @@ from app.notifications.templates import NotificationType
 from .entities import StudentInvitation, StudentProfile
 from .ports import TeachingRepository
 
-LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
+LEVELS = {"A0", "A1", "A2", "B1", "B2", "C1", "C2"}
 
 
 def invitation_data(item: StudentInvitation) -> dict:

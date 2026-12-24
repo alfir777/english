@@ -8,7 +8,7 @@ type Draft = {
   content_blocks: (Record<string, unknown> & { type: string })[];
 };
 
-const levels = new Set(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+const levels = new Set(['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 const categories = new Set(['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing']);
 const blockTypes = new Set(['explanation', 'examples', 'table', 'vocabulary', 'reading', 'questions', 'choice', 'multiple_choice', 'fill_gaps', 'matching', 'free_response', 'speaking', 'media']);
 const str = (value: unknown) => typeof value === 'string' ? value : '';

@@ -129,7 +129,7 @@ def content_json_schema() -> dict:
         "properties": {
             "content_schema_version": {"const": 1},
             "material_uid": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"},
-            "level": {"enum": ["A1", "A2", "B1", "B2", "C1", "C2"]},
+            "level": {"enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"]},
             "category": {"enum": ["grammar", "vocabulary", "listening", "reading", "speaking", "writing"]},
             "topic": {"type": "string", "minLength": 1, "maxLength": 160},
             "topic_position": {"type": "integer", "minimum": 0},

@@ -39,7 +39,7 @@ MESSAGES = {
     "lesson_position_taken": "Урок с таким номером уже существует",
     "lesson_fields_required": "Заполните основные поля урока",
     "lesson_exercises_required": "Для публикации нужны минимум два упражнения",
-    "invalid_level": "Выберите уровень CEFR от A1 до C2",
+    "invalid_level": "Выберите уровень CEFR от A0 до C2",
     "invalid_category": "Выберите категорию учебного материала",
     "invalid_library_type": "Неизвестный тип библиотеки",
     "invalid_material_status": "Неизвестный статус материала",

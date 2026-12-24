@@ -10,6 +10,7 @@ const emptyDraft = () => ({
 test('unfinished draft can be saved while publication requires metadata and complete blocks', () => {
   const draft = emptyDraft();
   assert.deepEqual(validateMaterialDraft(draft, false), []);
+  assert.deepEqual(validateMaterialDraft({ ...draft, level: 'A0' }, false), []);
   assert.ok(validateMaterialDraft({ ...draft, content_blocks: [] }, true).some((error) => error.path === 'content_blocks'));
   const errors = validateMaterialDraft(draft, true);
   assert.ok(errors.some((error) => error.path === 'title'));

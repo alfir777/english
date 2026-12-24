@@ -124,7 +124,7 @@ class TeacherService:
         if not teacher.is_superuser:
             raise Forbidden("access_denied")
         if (
-            fields.get("level") not in {"A1", "A2"}
+            fields.get("level") not in {"A0", "A1", "A2"}
             or int(fields.get("position", 0)) < 1
             or not validate_lesson_fields(fields)
         ):

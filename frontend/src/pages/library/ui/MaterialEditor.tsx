@@ -33,7 +33,7 @@ const definitions: BlockDefinition[] = [
   { type: 'speaking', label: 'Устное задание', Icon: Mic, group: 'Интерактивные упражнения', make: () => ({ type: 'speaking', prompt: '', follow_up: [] }) },
   { type: 'audio_task', label: 'Аудирование', Icon: Volume2, group: 'Интерактивные упражнения', make: () => ({ type: 'media', title: '', url: '', media_kind: 'audio' }) },
 ];
-const levelValues = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const levelValues = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const categoryValues = ['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing'];
 const textValue = (v: unknown) => typeof v === 'string' ? v : '';
 const comparableMaterial = (value: MaterialDraft) => ({
