@@ -39,7 +39,7 @@ MESSAGES = {
     "lesson_position_taken": "A lesson with this number already exists",
     "lesson_fields_required": "Fill in the required lesson fields",
     "lesson_exercises_required": "At least two exercises are required to publish a lesson",
-    "invalid_level": "Choose a CEFR level from A1 to C2",
+    "invalid_level": "Choose a CEFR level from A0 to C2",
     "invalid_category": "Choose a learning material category",
     "invalid_library_type": "Unknown library type",
     "invalid_material_status": "Unknown material status",

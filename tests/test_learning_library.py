@@ -104,7 +104,7 @@ def test_library_categories_ownership_copy_and_student_access():
                 raise AssertionError("An unassigned learner must not read tutor-owned material")
 
             unfinished = library.create(owner, {
-                "level": "C2", "category": "reading", "topic": "", "title": "",
+                "level": "A0", "category": "reading", "topic": "", "title": "",
                 "content_blocks": [{"type": "explanation", "heading": "", "text": ""}],
             })
             assert unfinished["published"] is False
@@ -135,12 +135,13 @@ def test_versioned_example_validates_all_documented_block_types():
 def test_material_draft_request_accepts_unfinished_publication_fields():
     body = LibraryMaterialBody.model_validate({
         "csrf": "test-token",
-        "level": "A1",
+        "level": "A0",
         "category": "grammar",
         "topic": "",
         "title": "",
         "content_blocks": [{"type": "explanation", "heading": "", "text": ""}],
     })
+    assert body.level == "A0"
     assert body.title == ""
     assert body.topic == ""
 

@@ -31,8 +31,9 @@ def test_local_profile_invitation_linking_revocation_and_isolation():
         tutor_user, other_user = repo.user(tutor.id), repo.user(other.id)
         adult_user, parent_user = repo.user(adult.id), repo.user(parent.id)
 
-        profile = service.create(tutor_user, "Alias", "B1", "Initial notes")
+        profile = service.create(tutor_user, "Alias", "A0", "Initial notes")
         profile_id = profile["id"]
+        assert profile["level"] == "A0"
         assert profile["account_id"] is None
         assert profile["status"] == "local"
         assert db.query(UserModel).count() == 5

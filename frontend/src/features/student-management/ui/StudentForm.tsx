@@ -38,7 +38,7 @@ export function StudentForm({
           name="level"
           ariaLabel={t('Уровень')}
           defaultValue={student?.level || 'A1'}
-          options={['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => ({
+          options={['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => ({
             value: level,
             label: level,
           }))}

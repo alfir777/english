@@ -12,7 +12,7 @@ from app.core.serializers import lesson_data
 
 from .content_schema import validate_content_blocks
 
-LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+LEVELS = ("A0", "A1", "A2", "B1", "B2", "C1", "C2")
 CATEGORIES = ("grammar", "vocabulary", "listening", "reading", "speaking", "writing")
 STATUSES = ("draft", "published", "archived")
 
