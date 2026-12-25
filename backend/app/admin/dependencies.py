@@ -1,10 +1,12 @@
 from collections.abc import AsyncGenerator
 
 from fastapi import Depends
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.auth.dependencies import current_user
 from app.core.config import get_settings
+from app.core.database import configure_sqlite_connection
 from app.core.entities import User
 
 from .services import require_admin
@@ -23,6 +25,8 @@ def async_url(url: str) -> str:
 admin_engine = create_async_engine(
     async_url(get_settings().database_url), pool_pre_ping=True
 )
+if admin_engine.url.get_backend_name() == "sqlite":
+    event.listen(admin_engine.sync_engine, "connect", configure_sqlite_connection)
 AdminSessionLocal = async_sessionmaker(admin_engine, expire_on_commit=False)
 
 

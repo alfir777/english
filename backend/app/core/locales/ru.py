@@ -107,4 +107,9 @@ MESSAGES = {
     "booking_not_found": "Занятие не найдено",
     "booking_cancellation_deadline_passed": "Срок отмены занятия истёк",
     "booking_reschedule_deadline_passed": "Срок переноса занятия истёк",
+    "file_storage_unavailable": "Файловое хранилище временно недоступно",
+    "invalid_file_format": "Тип или содержимое файла не поддерживается",
+    "file_too_large": "Файл слишком большой",
+    "file_not_available": "Файл не найден или доступ запрещён",
+    "file_in_use": "Файл используется в учебном материале",
 }

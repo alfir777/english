@@ -45,7 +45,7 @@ class LessonModel(Base):
     topic_position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     material_position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
-    content_schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    content_schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     content_blocks: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
     exercises: Mapped[list["ExerciseModel"]] = relationship(
         back_populates="lesson",

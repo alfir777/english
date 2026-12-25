@@ -1,13 +1,19 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: content tables and prompt lists are ordered positional data from the versioned block schema.
 import { useUi } from '@/shared/i18n';
 import { panel } from '@/shared/ui';
+import { MediaAsset } from '@/entities/file';
 
 export type LearningContentBlock = Record<string, unknown> & { type: string };
 
-export function ContentBlockView({ block }: { block: LearningContentBlock }) {
+export function ContentBlockView({ block, level, category }: { block: LearningContentBlock; level?: string; category?: string }) {
   const t = useUi();
   const items = Array.isArray(block.items) ? block.items as (string | Record<string, string>)[] : [];
   const text = (value: unknown) => typeof value === 'string' ? value : '';
+  if (block.type === 'audio' && block.file_id) return <MediaAsset
+    id={text(block.file_id)} kind="audio" title={text(block.title)} caption={text(block.caption)}
+    instruction={text(block.instruction)} transcript={text(block.transcript)} level={level} category={category}
+    vocabulary={Array.isArray(block.vocabulary) ? block.vocabulary as { word: string; translation: string }[] : []}
+  />;
   return <article className={`${panel} p-5 sm:p-6`}>
     {block.type === 'explanation' && <><h2 className="font-semibold">{text(block.heading)}</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-stone-700 dark:text-slate-200">{text(block.text)}</p></>}
     {block.type === 'examples' && <><h2 className="mb-3 font-semibold">{text(block.heading) || t('Примеры')}</h2><ul className="grid gap-2">{items.map((item) => { const values = typeof item === 'object' ? Object.values(item) : [item]; return <li key={typeof item === 'object' ? Object.values(item).join('|') : item} className={`grid gap-1 rounded-lg bg-stone-50 p-3 text-sm dark:bg-slate-800 ${values[1] ? 'sm:grid-cols-2' : ''}`}><span>{values[0]}</span>{values[1] && <span className="text-stone-600 dark:text-slate-300">{values[1]}</span>}</li>; })}</ul></>}
@@ -20,5 +26,9 @@ export function ContentBlockView({ block }: { block: LearningContentBlock }) {
     {block.type === 'matching' && <><h2 className="font-semibold">{text(block.prompt)}</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{(Array.isArray(block.pairs) ? block.pairs as {left: string; right: string}[] : []).map((pair, index) => <div key={`${index}-${pair.left}`} className="grid grid-cols-2 gap-2"><span className="rounded-lg border border-stone-200 p-2 dark:border-slate-700">{pair.left}</span><span className="rounded-lg border border-stone-200 p-2 dark:border-slate-700">{pair.right}</span></div>)}</div></>}
     {(block.type === 'free_response' || block.type === 'speaking') && <><h2 className="font-semibold">{text(block.prompt)}</h2>{block.type === 'speaking' && <ul className="mt-2 list-disc pl-5 text-sm">{(Array.isArray(block.follow_up) ? block.follow_up as string[] : []).map((item) => <li key={item}>{item}</li>)}</ul>}</>}
     {block.type === 'media' && <a className="font-medium text-emerald-800 underline dark:text-emerald-300" href={text(block.url)} target="_blank" rel="noreferrer">{text(block.title)}</a>}
+    {['image', 'worksheet', 'attachment'].includes(block.type) && <>
+      {block.instruction && <p className="mb-3 whitespace-pre-wrap text-sm">{text(block.instruction)}</p>}
+      {block.file_id && <MediaAsset id={text(block.file_id)} kind={block.type as 'audio' | 'image' | 'worksheet' | 'attachment'} title={text(block.title)} caption={text(block.caption)} alt={text(block.alt)}/>}
+    </>}
   </article>;
 }

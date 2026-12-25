@@ -23,7 +23,7 @@ class LibraryMaterialBody(CsrfBody):
     title: str = Field(default="", max_length=200)
     objective: str = Field(default="", max_length=4000)
     duration_minutes: int | None = Field(default=None, ge=1, le=600)
-    content_schema_version: Literal[1] = 1
+    content_schema_version: Literal[1, 2] = 2
     content_blocks: list[dict] = Field(default_factory=list, max_length=200)
     published: bool = False
 

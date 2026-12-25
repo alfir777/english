@@ -16,7 +16,7 @@ def public_user(user: User | None) -> dict | None:
     }
 
 
-def lesson_data(lesson: Lesson, *, include_answers: bool = False) -> dict:
+def lesson_data(lesson: Lesson, *, include_answers: bool = False, transcript_released: bool = False) -> dict:
     blocks = [dict(block) for block in lesson.content_blocks]
     exercise_ids = {
         exercise.source_block_position: exercise.id
@@ -44,6 +44,10 @@ def lesson_data(lesson: Lesson, *, include_answers: bool = False) -> dict:
                 )
             if block.get("type") == "free_response":
                 block.pop("teacher_notes", None)
+            if block.get("type") == "audio":
+                block.pop("teacher_notes", None)
+                if block.get("transcript_visibility") == "after_completion" and not transcript_released:
+                    block.pop("transcript", None)
     return {
         "id": lesson.id,
         "level": lesson.level,
