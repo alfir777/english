@@ -230,6 +230,7 @@ export function LibraryPage({ session }: { session: Session }) {
     initial={editor}
     isNew={editing === 'new'}
     isAdmin={isAdmin}
+    csrf={session.csrf}
     topics={uniqueTopics}
     initialPreview={previewRequested}
     saving={saving}

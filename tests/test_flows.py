@@ -1,12 +1,10 @@
-import os
+import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-os.environ["DATABASE_URL"] = "sqlite:////tmp/english-jatu-test.db"
-os.environ["APP_ENV"] = "development"
-
+from app.admin.dependencies import admin_engine  # noqa: E402
 from app.auth.models import UserModel  # noqa: E402
 from app.content import seed_lessons  # noqa: E402
 from app.core.mail import SmtpResetEmailSender  # noqa: E402
@@ -36,8 +34,11 @@ def setup_function():
 
 
 def teardown_function():
+    asyncio.run(admin_engine.dispose())
     engine.dispose()
     Path("/tmp/english-jatu-test.db").unlink(missing_ok=True)
+    Path("/tmp/english-jatu-test.db-wal").unlink(missing_ok=True)
+    Path("/tmp/english-jatu-test.db-shm").unlink(missing_ok=True)
 
 
 def test_closed_signup_and_parent_child_isolation():

@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 
 class Block(BaseModel):
@@ -90,6 +90,47 @@ class MediaBlock(Block):
     media_kind: Literal["audio", "image", "pdf", "video", "link"]
 
 
+class FileBlock(Block):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, json_schema_extra={"anyOf": [
+        {"properties": {"file_id": {"type": "string"}}, "required": ["file_id"]},
+        {"properties": {"import_path": {"type": "string"}}, "required": ["import_path"]},
+    ]})
+    file_id: str | None = Field(default=None, min_length=36, max_length=36)
+    title: str = Field(default="", max_length=200)
+    caption: str = Field(default="", max_length=2000)
+    instruction: str = Field(default="", max_length=4000)
+    import_path: str | None = Field(default=None, max_length=500, pattern=r"^[A-Za-z0-9_.-][A-Za-z0-9_./ -]*$", json_schema_extra={"not": {"pattern": r"(^|/)\.\.(/|$)"}})
+
+    @model_validator(mode="after")
+    def has_source(self):
+        if not self.file_id and not self.import_path:
+            raise ValueError("A file or relative import path is required")
+        if self.import_path and ".." in self.import_path.split("/"):
+            raise ValueError("Import path must stay inside the package")
+        return self
+
+
+class AudioBlock(FileBlock):
+    type: Literal["audio"]
+    transcript: str = Field(default="", max_length=20000)
+    transcript_visibility: Literal["immediate", "after_completion"] = "immediate"
+    vocabulary: list[dict[str, str]] = Field(default_factory=list, max_length=300)
+    teacher_notes: str = Field(default="", max_length=4000)
+
+
+class ImageBlock(FileBlock):
+    type: Literal["image"]
+    alt: str = Field(min_length=1, max_length=500)
+
+
+class WorksheetBlock(FileBlock):
+    type: Literal["worksheet"]
+
+
+class AttachmentBlock(FileBlock):
+    type: Literal["attachment"]
+
+
 ContentBlock = Annotated[
     ExplanationBlock
     | ExamplesBlock
@@ -103,7 +144,11 @@ ContentBlock = Annotated[
     | MatchingBlock
     | FreeResponseBlock
     | SpeakingBlock
-    | MediaBlock,
+    | MediaBlock
+    | AudioBlock
+    | ImageBlock
+    | WorksheetBlock
+    | AttachmentBlock,
     Field(discriminator="type"),
 ]
 
@@ -119,15 +164,15 @@ def content_json_schema() -> dict:
     block_schema = CONTENT_BLOCKS.json_schema()
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://english.jatu.ru/schemas/learning-material-v1.json",
-        "title": "English JaTu Learning Material v1",
+        "$id": "https://english.jatu.ru/schemas/learning-material-v2.json",
+        "title": "English JaTu Learning Material v2",
         "description": "Stable metadata and ordered typed content blocks for a library material.",
         "$defs": block_schema["$defs"],
         "type": "object",
         "additionalProperties": False,
         "required": ["content_schema_version", "material_uid", "level", "category", "topic", "title", "content_blocks"],
         "properties": {
-            "content_schema_version": {"const": 1},
+            "content_schema_version": {"const": 2},
             "material_uid": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"},
             "level": {"enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"]},
             "category": {"enum": ["grammar", "vocabulary", "listening", "reading", "speaking", "writing"]},

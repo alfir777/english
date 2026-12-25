@@ -1,0 +1,985 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://english.jatu.ru/schemas/learning-material-v2.json",
+  "title": "English JaTu Learning Material v2",
+  "description": "Stable metadata and ordered typed content blocks for a library material.",
+  "$defs": {
+    "AttachmentBlock": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "file_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_id"
+          ]
+        },
+        {
+          "properties": {
+            "import_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "import_path"
+          ]
+        }
+      ],
+      "properties": {
+        "file_id": {
+          "anyOf": [
+            {
+              "maxLength": 36,
+              "minLength": 36,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Id"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Title",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Caption",
+          "type": "string"
+        },
+        "instruction": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "import_path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "pattern": "^[A-Za-z0-9_.-][A-Za-z0-9_./ -]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "not": {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          },
+          "title": "Import Path"
+        },
+        "type": {
+          "const": "attachment",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AttachmentBlock",
+      "type": "object"
+    },
+    "AudioBlock": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "file_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_id"
+          ]
+        },
+        {
+          "properties": {
+            "import_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "import_path"
+          ]
+        }
+      ],
+      "properties": {
+        "file_id": {
+          "anyOf": [
+            {
+              "maxLength": 36,
+              "minLength": 36,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Id"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Title",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Caption",
+          "type": "string"
+        },
+        "instruction": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "import_path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "pattern": "^[A-Za-z0-9_.-][A-Za-z0-9_./ -]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "not": {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          },
+          "title": "Import Path"
+        },
+        "type": {
+          "const": "audio",
+          "title": "Type",
+          "type": "string"
+        },
+        "transcript": {
+          "default": "",
+          "maxLength": 20000,
+          "title": "Transcript",
+          "type": "string"
+        },
+        "transcript_visibility": {
+          "default": "immediate",
+          "enum": [
+            "immediate",
+            "after_completion"
+          ],
+          "title": "Transcript Visibility",
+          "type": "string"
+        },
+        "vocabulary": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxItems": 300,
+          "title": "Vocabulary",
+          "type": "array"
+        },
+        "teacher_notes": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Teacher Notes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AudioBlock",
+      "type": "object"
+    },
+    "ChoiceBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "choice",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "answer": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        },
+        "explanation": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "options",
+        "answer"
+      ],
+      "title": "ChoiceBlock",
+      "type": "object"
+    },
+    "ExamplesBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "examples",
+          "title": "Type",
+          "type": "string"
+        },
+        "heading": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Heading",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "title": "ExamplesBlock",
+      "type": "object"
+    },
+    "ExplanationBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "explanation",
+          "title": "Type",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Heading",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 12000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "heading",
+        "text"
+      ],
+      "title": "ExplanationBlock",
+      "type": "object"
+    },
+    "FillGapsBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "fill_gaps",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "answers": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Answers",
+          "type": "array"
+        },
+        "explanation": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "answers"
+      ],
+      "title": "FillGapsBlock",
+      "type": "object"
+    },
+    "FreeResponseBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "free_response",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "teacher_notes": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Teacher Notes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "prompt"
+      ],
+      "title": "FreeResponseBlock",
+      "type": "object"
+    },
+    "ImageBlock": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "file_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_id"
+          ]
+        },
+        {
+          "properties": {
+            "import_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "import_path"
+          ]
+        }
+      ],
+      "properties": {
+        "file_id": {
+          "anyOf": [
+            {
+              "maxLength": 36,
+              "minLength": 36,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Id"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Title",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Caption",
+          "type": "string"
+        },
+        "instruction": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "import_path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "pattern": "^[A-Za-z0-9_.-][A-Za-z0-9_./ -]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "not": {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          },
+          "title": "Import Path"
+        },
+        "type": {
+          "const": "image",
+          "title": "Type",
+          "type": "string"
+        },
+        "alt": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Alt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "alt"
+      ],
+      "title": "ImageBlock",
+      "type": "object"
+    },
+    "MatchingBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "matching",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "pairs": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "minItems": 2,
+          "title": "Pairs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "pairs"
+      ],
+      "title": "MatchingBlock",
+      "type": "object"
+    },
+    "MediaBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "media",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "media_kind": {
+          "enum": [
+            "audio",
+            "image",
+            "pdf",
+            "video",
+            "link"
+          ],
+          "title": "Media Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "url",
+        "media_kind"
+      ],
+      "title": "MediaBlock",
+      "type": "object"
+    },
+    "MultipleChoiceBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "multiple_choice",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "answers": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Answers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "options",
+        "answers"
+      ],
+      "title": "MultipleChoiceBlock",
+      "type": "object"
+    },
+    "QuestionsBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "questions",
+          "title": "Type",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "title": "QuestionsBlock",
+      "type": "object"
+    },
+    "ReadingBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "reading",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "text"
+      ],
+      "title": "ReadingBlock",
+      "type": "object"
+    },
+    "SpeakingBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "speaking",
+          "title": "Type",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "follow_up": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Follow Up",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "prompt"
+      ],
+      "title": "SpeakingBlock",
+      "type": "object"
+    },
+    "TableBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "table",
+          "title": "Type",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "columns",
+        "rows"
+      ],
+      "title": "TableBlock",
+      "type": "object"
+    },
+    "VocabularyBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "vocabulary",
+          "title": "Type",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxItems": 300,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "title": "VocabularyBlock",
+      "type": "object"
+    },
+    "WorksheetBlock": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "file_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_id"
+          ]
+        },
+        {
+          "properties": {
+            "import_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "import_path"
+          ]
+        }
+      ],
+      "properties": {
+        "file_id": {
+          "anyOf": [
+            {
+              "maxLength": 36,
+              "minLength": 36,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Id"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Title",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Caption",
+          "type": "string"
+        },
+        "instruction": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "import_path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "pattern": "^[A-Za-z0-9_.-][A-Za-z0-9_./ -]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "not": {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          },
+          "title": "Import Path"
+        },
+        "type": {
+          "const": "worksheet",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "WorksheetBlock",
+      "type": "object"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "content_schema_version",
+    "material_uid",
+    "level",
+    "category",
+    "topic",
+    "title",
+    "content_blocks"
+  ],
+  "properties": {
+    "content_schema_version": {
+      "const": 2
+    },
+    "material_uid": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"
+    },
+    "level": {
+      "enum": [
+        "A0",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    "category": {
+      "enum": [
+        "grammar",
+        "vocabulary",
+        "listening",
+        "reading",
+        "speaking",
+        "writing"
+      ]
+    },
+    "topic": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "topic_position": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "material_position": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "objective": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "duration_minutes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 600
+    },
+    "content_blocks": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "attachment": "#/$defs/AttachmentBlock",
+            "audio": "#/$defs/AudioBlock",
+            "choice": "#/$defs/ChoiceBlock",
+            "examples": "#/$defs/ExamplesBlock",
+            "explanation": "#/$defs/ExplanationBlock",
+            "fill_gaps": "#/$defs/FillGapsBlock",
+            "free_response": "#/$defs/FreeResponseBlock",
+            "image": "#/$defs/ImageBlock",
+            "matching": "#/$defs/MatchingBlock",
+            "media": "#/$defs/MediaBlock",
+            "multiple_choice": "#/$defs/MultipleChoiceBlock",
+            "questions": "#/$defs/QuestionsBlock",
+            "reading": "#/$defs/ReadingBlock",
+            "speaking": "#/$defs/SpeakingBlock",
+            "table": "#/$defs/TableBlock",
+            "vocabulary": "#/$defs/VocabularyBlock",
+            "worksheet": "#/$defs/WorksheetBlock"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ExplanationBlock"
+          },
+          {
+            "$ref": "#/$defs/ExamplesBlock"
+          },
+          {
+            "$ref": "#/$defs/TableBlock"
+          },
+          {
+            "$ref": "#/$defs/VocabularyBlock"
+          },
+          {
+            "$ref": "#/$defs/ReadingBlock"
+          },
+          {
+            "$ref": "#/$defs/QuestionsBlock"
+          },
+          {
+            "$ref": "#/$defs/ChoiceBlock"
+          },
+          {
+            "$ref": "#/$defs/MultipleChoiceBlock"
+          },
+          {
+            "$ref": "#/$defs/FillGapsBlock"
+          },
+          {
+            "$ref": "#/$defs/MatchingBlock"
+          },
+          {
+            "$ref": "#/$defs/FreeResponseBlock"
+          },
+          {
+            "$ref": "#/$defs/SpeakingBlock"
+          },
+          {
+            "$ref": "#/$defs/MediaBlock"
+          },
+          {
+            "$ref": "#/$defs/AudioBlock"
+          },
+          {
+            "$ref": "#/$defs/ImageBlock"
+          },
+          {
+            "$ref": "#/$defs/WorksheetBlock"
+          },
+          {
+            "$ref": "#/$defs/AttachmentBlock"
+          }
+        ]
+      }
+    }
+  }
+}

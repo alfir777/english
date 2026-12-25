@@ -9,8 +9,10 @@ from app.core.entities import User
 from app.core.errors import Forbidden, InvalidInput, NotFound
 from app.core.rules import require_role
 from app.core.serializers import lesson_data
+from app.files.service import FileService
 
 from .content_schema import validate_content_blocks
+from .services import transcript_unlocked
 
 LEVELS = ("A0", "A1", "A2", "B1", "B2", "C1", "C2")
 CATEGORIES = ("grammar", "vocabulary", "listening", "reading", "speaking", "writing")
@@ -64,12 +66,16 @@ class LibraryService:
         item = self.repo.library_material(viewer, material_id)
         if item is None:
             raise NotFound("lesson_not_found")
-        return {**lesson_data(item, include_answers=viewer.role == "teacher"), "can_edit": self._owns(viewer, item)}
+        released = viewer.role in {"adult", "child"} and transcript_unlocked(
+            item.exercises, self.repo.latest_attempts(viewer.id, material_id)
+        )
+        return {**lesson_data(item, include_answers=viewer.role == "teacher", transcript_released=released), "can_edit": self._owns(viewer, item)}
 
     def create(self, viewer: User | None, fields: dict) -> dict:
         viewer = require_role(viewer, "teacher")
         self._validate_metadata(fields, require_complete=False)
         fields = self._validated_fields(fields)
+        FileService(self.repo, None).validate_blocks(viewer, fields["content_blocks"])
         uid = fields.get("material_uid") or f"{'system' if viewer.is_superuser else f'teacher-{viewer.id}'}-{uuid4()}"
         self._validate_uid(uid)
         if self.repo.library_uid_exists(uid):
@@ -88,6 +94,7 @@ class LibraryService:
             **fields,
         })
         self.repo.replace_block_exercises(item.id, fields["content_blocks"])
+        self.repo.sync_material_files(item.id, fields["content_blocks"])
         self.repo.commit()
         return self.material(viewer, item.id)
 
@@ -111,6 +118,7 @@ class LibraryService:
                 if is_published
                 else self._draft_blocks(fields["content_blocks"])
             )
+            FileService(self.repo, None).validate_blocks(viewer, fields["content_blocks"])
         for key in ("title", "topic", "objective"):
             if key in fields and isinstance(fields[key], str):
                 fields[key] = fields[key].strip()
@@ -136,10 +144,11 @@ class LibraryService:
         elif fields.get("archived") is False:
             fields["archived_at"] = None
         fields.pop("archived", None)
-        fields["content_schema_version"] = 1
+        fields["content_schema_version"] = 2
         self.repo.update_lesson(material_id, fields)
         if "content_blocks" in fields:
             self.repo.replace_block_exercises(material_id, fields["content_blocks"])
+            self.repo.sync_material_files(material_id, fields["content_blocks"])
         self.repo.commit()
         return self.material(viewer, material_id)
 
@@ -151,6 +160,7 @@ class LibraryService:
         item = self.repo.copy_library_material(material_id, viewer.id, {"material_uid": uid})
         if item is None:
             raise NotFound("lesson_not_found")
+        self.repo.sync_material_files(item.id, list(item.content_blocks))
         self.repo.commit()
         return self.material(viewer, item.id)
 
@@ -201,7 +211,7 @@ class LibraryService:
             block_types = {
                 "explanation", "examples", "table", "vocabulary", "reading", "questions",
                 "choice", "multiple_choice", "fill_gaps", "matching", "free_response",
-                "speaking", "media",
+                "speaking", "media", "audio", "image", "worksheet", "attachment",
             }
             issues = []
             for issue in error.errors():
@@ -216,7 +226,7 @@ class LibraryService:
         block_types = {
             "explanation", "examples", "table", "vocabulary", "reading", "questions",
             "choice", "multiple_choice", "fill_gaps", "matching", "free_response",
-            "speaking", "media",
+            "speaking", "media", "audio", "image", "worksheet", "attachment",
         }
         if not isinstance(value, list) or len(value) > 200:
             raise InvalidInput("invalid_material_content")
@@ -231,7 +241,7 @@ class LibraryService:
     def _validated_fields(self, fields):
         result = dict(fields)
         result["content_blocks"] = self._draft_blocks(result.get("content_blocks", []))
-        result["content_schema_version"] = 1
+        result["content_schema_version"] = 2
         result["published"] = False
         for key in ("title", "topic", "objective"):
             result[key] = str(result.get(key, "")).strip()

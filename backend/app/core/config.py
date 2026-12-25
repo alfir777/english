@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     smtp_password: str | None = Field(None, validation_alias="SMTP_PASSWORD")
     smtp_from: str | None = Field(None, validation_alias="SMTP_FROM")
     teacher_password: str | None = Field(None, validation_alias="TEACHER_PASSWORD")
+    s3_endpoint_url: str | None = Field(None, validation_alias="S3_ENDPOINT_URL")
+    s3_access_key_id: str | None = Field(None, validation_alias="S3_ACCESS_KEY_ID")
+    s3_secret_access_key: str | None = Field(None, validation_alias="S3_SECRET_ACCESS_KEY")
+    s3_bucket_name: str | None = Field(None, validation_alias="S3_BUCKET_NAME")
+    s3_region: str = Field("us-east-1", validation_alias="S3_REGION")
+    s3_addressing_style: Literal["auto", "path", "virtual"] = Field("auto", validation_alias="S3_ADDRESSING_STYLE")
+    s3_presigned_url_expiration: int = Field(300, ge=30, le=3600, validation_alias="S3_PRESIGNED_URL_EXPIRATION")
+
+    @property
+    def s3_ready(self) -> bool:
+        return bool(self.s3_access_key_id and self.s3_secret_access_key and self.s3_bucket_name)
 
     @property
     def production(self) -> bool:
