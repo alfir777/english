@@ -107,4 +107,9 @@ MESSAGES = {
     "booking_not_found": "Lesson not found",
     "booking_cancellation_deadline_passed": "The cancellation deadline has passed",
     "booking_reschedule_deadline_passed": "The rescheduling deadline has passed",
+    "file_storage_unavailable": "File storage is temporarily unavailable",
+    "invalid_file_format": "This file type or file content is not supported",
+    "file_too_large": "The file is too large",
+    "file_not_available": "File not found or access denied",
+    "file_in_use": "This file is used by a learning material",
 }

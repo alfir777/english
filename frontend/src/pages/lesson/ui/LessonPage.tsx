@@ -78,7 +78,7 @@ export function LessonPage({
       {!!data.content_blocks?.length && <section className="mt-6 grid gap-3">{data.content_blocks.map((block) => {
         const linked = typeof block.exercise_id === 'number' ? data.exercises.find((exercise) => exercise.id === block.exercise_id) : undefined;
         if (linked) return <div key={`exercise-${linked.id}`}>{renderExercise(linked, data.latest)}</div>;
-        return <ContentBlockView key={`${block.type}-${JSON.stringify(block)}`} block={block} />;
+        return <ContentBlockView key={`${block.type}-${JSON.stringify(block)}`} block={block} level={data.level} category={data.category} />;
       })}</section>}
       {data.exercises.some((exercise) => exercise.source_block_position == null) && <section className="mt-8">
         <h2 className="mb-4 text-lg font-semibold">{t('Время практики')}</h2>

@@ -2,6 +2,7 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronUp, Copy, Eye, GripVertical, Image, ListChecks, MessageSquareText, Mic, Plus, Quote, Save, Table2, Trash2, Volume2, X, type LucideIcon } from 'lucide-react';
 import { ContentBlockView, type LearningContentBlock } from '@/entities/lesson';
+import { FilePicker } from '@/features/learning-file';
 import { useUi } from '@/shared/i18n';
 import { field, Label, Message, Pill, primaryButton, quietButton, Select } from '@/shared/ui';
 import { secondary } from '@/shared/ui';
@@ -14,7 +15,7 @@ export type MaterialDraft = {
   published?: boolean; archived?: boolean; library_type?: 'system' | 'personal'; can_edit?: boolean;
 };
 type Block = LearningContentBlock;
-type Props = { initial: MaterialDraft; isNew: boolean; isAdmin: boolean; topics: string[]; saving: boolean; error: string; initialPreview?: boolean; onSave: (value: MaterialDraft, publish: boolean) => Promise<void>; onClose: () => void };
+type Props = { initial: MaterialDraft; isNew: boolean; isAdmin: boolean; csrf: string; topics: string[]; saving: boolean; error: string; initialPreview?: boolean; onSave: (value: MaterialDraft, publish: boolean) => Promise<void>; onClose: () => void };
 type BlockDefinition = { type: string; label: string; Icon: LucideIcon; group: string; make: () => Block };
 
 const definitions: BlockDefinition[] = [
@@ -25,13 +26,16 @@ const definitions: BlockDefinition[] = [
   { type: 'reading', label: 'Текст для чтения', Icon: BookOpen, group: 'Учебный материал', make: () => ({ type: 'reading', title: '', text: '' }) },
   { type: 'questions', label: 'Вопросы к тексту', Icon: ListChecks, group: 'Учебный материал', make: () => ({ type: 'questions', items: [''] }) },
   { type: 'media', label: 'Ссылка на ресурс', Icon: Image, group: 'Учебный материал', make: () => ({ type: 'media', title: '', url: '', media_kind: 'link' }) },
+  { type: 'image', label: 'Изображение', Icon: Image, group: 'Учебный материал', make: () => ({ type: 'image', file_id: null, title: '', caption: '', instruction: '', alt: '' }) },
+  { type: 'worksheet', label: 'PDF / рабочий лист', Icon: BookOpen, group: 'Учебный материал', make: () => ({ type: 'worksheet', file_id: null, title: '', caption: '', instruction: '' }) },
+  { type: 'attachment', label: 'Прикреплённый файл', Icon: BookOpen, group: 'Учебный материал', make: () => ({ type: 'attachment', file_id: null, title: '', caption: '', instruction: '' }) },
   { type: 'choice', label: 'Выбор одного ответа', Icon: Check, group: 'Интерактивные упражнения', make: () => ({ type: 'choice', prompt: '', options: ['', ''], answer: '', explanation: '' }) },
   { type: 'multiple_choice', label: 'Выбор нескольких ответов', Icon: ListChecks, group: 'Интерактивные упражнения', make: () => ({ type: 'multiple_choice', prompt: '', options: ['', ''], answers: [] }) },
   { type: 'fill_gaps', label: 'Заполнить пропуски', Icon: MessageSquareText, group: 'Интерактивные упражнения', make: () => ({ type: 'fill_gaps', prompt: '', answers: [''] }) },
   { type: 'matching', label: 'Сопоставление', Icon: ChevronDown, group: 'Интерактивные упражнения', make: () => ({ type: 'matching', prompt: '', pairs: [{ left: '', right: '' }, { left: '', right: '' }] }) },
   { type: 'free_response', label: 'Письменный ответ', Icon: MessageSquareText, group: 'Интерактивные упражнения', make: () => ({ type: 'free_response', prompt: '', teacher_notes: '' }) },
   { type: 'speaking', label: 'Устное задание', Icon: Mic, group: 'Интерактивные упражнения', make: () => ({ type: 'speaking', prompt: '', follow_up: [] }) },
-  { type: 'audio_task', label: 'Аудирование', Icon: Volume2, group: 'Интерактивные упражнения', make: () => ({ type: 'media', title: '', url: '', media_kind: 'audio' }) },
+  { type: 'audio', label: 'Аудирование', Icon: Volume2, group: 'Интерактивные упражнения', make: () => ({ type: 'audio', file_id: null, title: '', caption: '', instruction: '', transcript: '', transcript_visibility: 'immediate', vocabulary: [], teacher_notes: '' }) },
 ];
 const levelValues = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const categoryValues = ['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing'];
@@ -42,7 +46,7 @@ const comparableMaterial = (value: MaterialDraft) => ({
   content_blocks: value.content_blocks, published: value.published ?? false,
 });
 
-export function MaterialEditor({ initial, isNew, isAdmin, topics, saving, error, initialPreview = false, onSave, onClose }: Props) {
+export function MaterialEditor({ initial, isNew, isAdmin, csrf, topics, saving, error, initialPreview = false, onSave, onClose }: Props) {
   const t = useUi();
   const [draft, setDraft] = useState<MaterialDraft>(() => structuredClone(initial));
   const [showPicker, setShowPicker] = useState(false);
@@ -109,13 +113,13 @@ export function MaterialEditor({ initial, isNew, isAdmin, topics, saving, error,
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8 lg:py-8">
-        {preview ? <main className="mx-auto w-full max-w-3xl"><div className="mb-4"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{t('Предпросмотр ученика')}</p><p className="mt-1 text-sm text-stone-500 dark:text-slate-400">{t('Предпросмотр не изменяет прогресс учеников.')}</p></div><section className="mb-4 rounded-2xl border border-stone-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><Pill>{draft.level}</Pill><h2 className="mt-3 text-2xl font-semibold">{draft.title || t('Новый материал')}</h2>{draft.objective && <p className="mt-2 text-stone-600 dark:text-slate-300">{draft.objective}</p>}</section><div className="grid gap-3">{blocks.map((block, index) => <ContentBlockView key={`${index}-${block.type}`} block={block}/>)}</div></main> : <>
+        {preview ? <main className="mx-auto w-full max-w-3xl"><div className="mb-4"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">{t('Предпросмотр ученика')}</p><p className="mt-1 text-sm text-stone-500 dark:text-slate-400">{t('Предпросмотр не изменяет прогресс учеников.')}</p></div><section className="mb-4 rounded-2xl border border-stone-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><Pill>{draft.level}</Pill><h2 className="mt-3 text-2xl font-semibold">{draft.title || t('Новый материал')}</h2>{draft.objective && <p className="mt-2 text-stone-600 dark:text-slate-300">{draft.objective}</p>}</section><div className="grid gap-3">{blocks.map((block, index) => <ContentBlockView key={`${index}-${block.type}`} block={block} level={draft.level} category={draft.category}/>)}</div></main> : <>
           <main className="min-w-0">
             <div className="mb-4 flex items-center gap-3"><h2 className="text-lg font-semibold">{t('Содержимое')}</h2><Pill tone={draft.published ? 'green' : 'orange'}>{t(draft.published ? 'Опубликован' : 'Черновик')}</Pill></div>
             <section className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6"><div className="mb-4 flex items-center justify-between"><span className="text-sm text-stone-500 dark:text-slate-400">{t('${} блоков', { value0: blocks.length })} · {t('* обязательно для публикации')}</span></div>{errorFor('content_blocks')}
               <div className="grid gap-3">{blocks.map((block, index) => <article key={`${index}-${block.type}`} draggable onDragStart={() => setDragIndex(index)} onDragOver={(event: DragEvent) => event.preventDefault()} onDrop={() => { if (dragIndex != null) moveBlock(dragIndex, index); setDragIndex(null); }} onDragEnd={() => setDragIndex(null)} className={`rounded-xl border border-stone-200 bg-white p-3 transition dark:border-slate-700 dark:bg-slate-950 sm:p-4 ${dragIndex === index ? 'opacity-50' : ''}`}>
                 <div className="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3 dark:border-slate-800"><button type="button" className="cursor-grab rounded p-1 text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-800" title={t('Перетащите, чтобы изменить порядок')} aria-label={t('Переместить блок')}><GripVertical size={17}/></button><span className="min-w-0 flex-1 truncate text-sm font-semibold">{index + 1}. {t(blockName(block))}</span><button type="button" className={`${quietButton} !px-2`} title={t('Переместить вверх')} disabled={!index} onClick={() => moveBlock(index, index - 1)}><ChevronUp size={15}/></button><button type="button" className={`${quietButton} !px-2`} title={t('Переместить вниз')} disabled={index === blocks.length - 1} onClick={() => moveBlock(index, index + 1)}><ChevronDown size={15}/></button><button type="button" className={`${quietButton} !px-2`} title={t('Дублировать блок')} onClick={() => { const next = [...blocks]; next.splice(index + 1, 0, structuredClone(block)); update({ content_blocks: next }); }}><Copy size={14}/></button><button type="button" className={`${quietButton} !px-2 text-rose-700`} title={t('Удалить блок')} onClick={() => update({ content_blocks: blocks.filter((_, i) => i !== index) })}><Trash2 size={14}/></button></div>
-                <BlockFields block={block} blockIndex={index} errors={fieldErrors} inputErrorClass={inputErrorClass} errorFor={errorFor} onChange={(changes) => setBlock(index, changes)}/>
+                <BlockFields block={block} blockIndex={index} csrf={csrf} errors={fieldErrors} inputErrorClass={inputErrorClass} errorFor={errorFor} onChange={(changes) => setBlock(index, changes)}/>
                 {index < blocks.length - 1 && <button type="button" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-800 hover:underline dark:text-emerald-300" onClick={() => { setShowPicker(true); setInsertAt(index + 1); }}><Plus size={13}/>{t('Добавить блок ниже')}</button>}
               </article>)}</div>
               <button type="button" data-validation-path="content_blocks" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-700/50 px-4 py-3 text-sm font-medium text-emerald-800 transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30" onClick={() => { setInsertAt(blocks.length); setShowPicker(true); }}><Plus size={16}/>{t('Добавить блок')}</button>
@@ -138,7 +142,7 @@ export function MaterialEditor({ initial, isNew, isAdmin, topics, saving, error,
   </div>;
 }
 
-function BlockFields({ block, blockIndex, errors, inputErrorClass, errorFor, onChange }: { block: Block; blockIndex: number; errors: Record<string, string>; inputErrorClass: (path: string) => string; errorFor: (path: string) => ReactNode; onChange: (changes: Record<string, unknown>) => void }) {
+function BlockFields({ block, blockIndex, csrf, errors, inputErrorClass, errorFor, onChange }: { block: Block; blockIndex: number; csrf: string; errors: Record<string, string>; inputErrorClass: (path: string) => string; errorFor: (path: string) => ReactNode; onChange: (changes: Record<string, unknown>) => void }) {
   const t = useUi();
   const base = `content_blocks.${blockIndex}`;
   const input = (label: string, key: string, multiline = false, required = true) => (
@@ -161,6 +165,12 @@ function BlockFields({ block, blockIndex, errors, inputErrorClass, errorFor, onC
   if (block.type === 'questions' || block.type === 'fill_gaps' || block.type === 'speaking') return <div className="grid gap-3">{'prompt' in block && input('Формулировка задания', 'prompt', true)}<StringList basePath={`${base}.${block.type === 'questions' ? 'items' : block.type === 'fill_gaps' ? 'answers' : 'follow_up'}`} errors={errors} inputErrorClass={inputErrorClass} errorFor={errorFor} required={block.type !== 'speaking'} label={t(block.type === 'questions' ? 'Вопросы' : block.type === 'fill_gaps' ? 'Допустимые ответы' : 'Дополнительные вопросы')} values={arrayOf(block.items ?? block.answers ?? block.follow_up)} onChange={(items) => onChange({ [block.type === 'questions' ? 'items' : block.type === 'fill_gaps' ? 'answers' : 'follow_up']: items })}/>{block.type === 'fill_gaps' && input('Пояснение после проверки', 'explanation', true, false)}</div>;
   if (block.type === 'matching') return <div className="grid gap-3">{input('Формулировка задания', 'prompt', true)}<ObjectList label={t('Пары для сопоставления')} basePath={`${base}.pairs`} errors={errors} inputErrorClass={inputErrorClass} errorFor={errorFor} items={arrayObjects(block.pairs)} fields={[['left', 'Элемент слева'], ['right', 'Соответствие']]} onChange={(pairs) => onChange({ pairs })}/></div>;
   if (block.type === 'free_response') return <div className="grid gap-3">{input('Формулировка задания', 'prompt', true)}{input('Методические рекомендации (видны только преподавателю)', 'teacher_notes', true)}</div>;
+  if (['audio', 'image', 'worksheet', 'attachment'].includes(block.type)) return <div className="grid gap-3">
+    <FilePicker kind={block.type as 'audio' | 'image' | 'worksheet' | 'attachment'} fileId={textValue(block.file_id)} csrf={csrf} onSelect={(item) => onChange({ file_id: item?.id || null, title: textValue(block.title) || item?.name || '' })}/>
+    {errorFor(`${base}.file_id`)}{input('Название ресурса', 'title', false, false)}{input('Подпись', 'caption', false, false)}{input('Инструкция', 'instruction', true, false)}
+    {block.type === 'image' && input('Альтернативный текст', 'alt', false, false)}
+    {block.type === 'audio' && <><Label title={t('Доступность транскрипции')}><Select ariaLabel={t('Доступность транскрипции')} value={textValue(block.transcript_visibility) || 'immediate'} onValueChange={(transcript_visibility) => onChange({ transcript_visibility })} options={[{ value: 'immediate', label: t('Сразу') }, { value: 'after_completion', label: t('После выполнения задания') }]}/></Label>{input('Транскрипция', 'transcript', true, false)}<ObjectList label={t('Словарь')} items={arrayObjects(block.vocabulary)} fields={[["word", "Слово"], ["translation", "Перевод"]]} onChange={(vocabulary) => onChange({ vocabulary })}/>{input('Методические рекомендации (видны только преподавателю)', 'teacher_notes', true, false)}</>}
+  </div>;
   if (block.type === 'media') return <div className="grid gap-3 sm:grid-cols-2">{input('Название ресурса', 'title')}<Label title={t('Тип ресурса')}><Select inputId={`field-${base.replaceAll('.', '-')}-media_kind`} ariaLabel={t('Тип ресурса')} value={textValue(block.media_kind) || 'link'} onValueChange={(media_kind) => onChange({ media_kind })} options={['link','audio','image','pdf','video'].map((value) => ({ value, label: t(value === 'link' ? 'Ссылка' : value === 'audio' ? 'Аудио' : value === 'image' ? 'Изображение' : value === 'pdf' ? 'PDF' : 'Видео') }))}/></Label>{input('Ссылка на ресурс', 'url')}</div>;
   return null;
 }

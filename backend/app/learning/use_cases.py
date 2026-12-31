@@ -8,7 +8,7 @@ from app.notifications.service import NotificationService
 from app.notifications.templates import NotificationType
 
 from .ports import LearningRepository
-from .services import grade_answer, homework_text
+from .services import grade_answer, homework_text, transcript_unlocked
 
 
 class LearningService:
@@ -61,13 +61,18 @@ class LearningService:
             ):
                 raise NotFound("lesson_not_found")
         latest = {}
+        attempts = []
         if viewer.role != "teacher":
-            for attempt in self.repo.latest_attempts(viewer.id, lesson_id):
+            attempts = self.repo.latest_attempts(viewer.id, lesson_id)
+            for attempt in attempts:
                 latest.setdefault(
                     attempt.exercise_id,
                     {"response": attempt.response, "correct": attempt.correct},
                 )
-        data = lesson_data(lesson, include_answers=viewer.role == "teacher")
+        release_transcript = viewer.role in {"adult", "child"} and transcript_unlocked(
+            lesson.exercises, attempts
+        )
+        data = lesson_data(lesson, include_answers=viewer.role == "teacher", transcript_released=release_transcript)
         data["latest"] = latest
         return data
 
