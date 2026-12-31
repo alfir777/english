@@ -1,0 +1,42 @@
+{
+  "content_schema_version": 2,
+  "material_uid": "listening-travel-v2",
+  "level": "A2",
+  "category": "listening",
+  "topic": "Travel",
+  "title": "At the station",
+  "content_blocks": [
+    {
+      "type": "audio",
+      "import_path": "audio/station.mp3",
+      "title": "Station dialogue",
+      "instruction": "Listen and answer the questions.",
+      "transcript": "Example transcript.",
+      "transcript_visibility": "after_completion",
+      "vocabulary": [{"word": "platform", "translation": "платформа"}],
+      "teacher_notes": "Discuss the signs in the station."
+    },
+    {
+      "type": "choice",
+      "prompt": "Where are the speakers?",
+      "options": ["At a station", "At a hotel"],
+      "answer": "At a station"
+    },
+    {
+      "type": "image",
+      "import_path": "images/station.webp",
+      "title": "Station sign",
+      "alt": "A sign showing the platform number"
+    },
+    {
+      "type": "worksheet",
+      "import_path": "worksheets/station.pdf",
+      "title": "Practice sheet"
+    },
+    {
+      "type": "attachment",
+      "import_path": "worksheets/practice.docx",
+      "title": "Extra practice"
+    }
+  ]
+}

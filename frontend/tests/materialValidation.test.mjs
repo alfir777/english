@@ -36,3 +36,13 @@ test('FastAPI body locations map to field and nested block paths', () => {
   assert.equal(apiIssuePath(['body', 'title']), 'title');
   assert.equal(apiIssuePath(['body', 'content_blocks', 2, 'items', 0, 'translation']), 'content_blocks.2.items.0.translation');
 });
+
+test('file blocks need a selected file before publication', () => {
+  const draft = { ...emptyDraft(), title: 'Listening', topic: 'Travel', content_blocks: [{ type: 'audio', file_id: null, transcript_visibility: 'after_completion' }] };
+  assert.deepEqual(validateMaterialDraft(draft, false), []);
+  assert.deepEqual(validateMaterialDraft(draft, true).map((error) => error.path), ['content_blocks.0.file_id']);
+  draft.content_blocks[0].file_id = '6fdbeb7b-3331-4e63-9ed6-7fa526ca52ca';
+  assert.deepEqual(validateMaterialDraft(draft, true), []);
+  const image = { ...draft, content_blocks: [{ type: 'image', file_id: '6fdbeb7b-3331-4e63-9ed6-7fa526ca52ca', alt: '' }] };
+  assert.deepEqual(validateMaterialDraft(image, true).map((error) => error.path), ['content_blocks.0.alt']);
+});

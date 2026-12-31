@@ -10,7 +10,7 @@ type Draft = {
 
 const levels = new Set(['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 const categories = new Set(['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing']);
-const blockTypes = new Set(['explanation', 'examples', 'table', 'vocabulary', 'reading', 'questions', 'choice', 'multiple_choice', 'fill_gaps', 'matching', 'free_response', 'speaking', 'media']);
+const blockTypes = new Set(['explanation', 'examples', 'table', 'vocabulary', 'reading', 'questions', 'choice', 'multiple_choice', 'fill_gaps', 'matching', 'free_response', 'speaking', 'media', 'audio', 'image', 'worksheet', 'attachment']);
 const str = (value: unknown) => typeof value === 'string' ? value : '';
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 
@@ -60,6 +60,9 @@ export function validateMaterialDraft(draft: Draft, publish: boolean): MaterialV
     if (block.type === 'matching') { req('prompt'); reqList('pairs', 2, ['left', 'right']); }
     if (block.type === 'free_response' || block.type === 'speaking') req('prompt');
     if (block.type === 'media') { req('title'); req('url'); if (!['audio', 'image', 'pdf', 'video', 'link'].includes(str(block.media_kind))) add(`${base}.media_kind`, 'invalid_choice'); }
+    if (['audio', 'image', 'worksheet', 'attachment'].includes(block.type)) req('file_id');
+    if (block.type === 'image') req('alt');
+    if (block.type === 'audio' && !['immediate', 'after_completion'].includes(str(block.transcript_visibility))) add(`${base}.transcript_visibility`, 'invalid_choice');
   });
   return issues;
 }

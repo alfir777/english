@@ -29,6 +29,7 @@ from app.core.errors import (
 from app.core.i18n import message_for, preferred_language
 from app.dependencies import get_repo
 from app.families import api as families_api
+from app.files.api import router as files_router
 from app.http import localized_error
 from app.learning import api as learning_api
 from app.notifications.api import router as notifications_router
@@ -214,6 +215,7 @@ v1 = APIRouter(prefix="/api/v1")
 v1.include_router(auth_api.router)
 v1.include_router(admin_api.router)
 v1.include_router(families_api.router)
+v1.include_router(files_router)
 v1.include_router(learning_api.router)
 v1.include_router(notifications_router)
 v1.include_router(teaching_router)
