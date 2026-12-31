@@ -282,6 +282,12 @@ class LearningRepositoryMixin:
             statement = statement.where(LessonModel.id != except_id)
         return self.db.scalar(statement.limit(1)) is not None
 
+    def library_material_by_uid(self, material_uid: str) -> Lesson | None:
+        item = self.db.scalar(select(LessonModel).options(selectinload(LessonModel.exercises)).where(
+            LessonModel.material_uid == material_uid
+        ))
+        return lesson_value(item)
+
     def next_lesson_position(self, level: str) -> int:
         return (self.db.scalar(select(func.max(LessonModel.position)).where(LessonModel.level == level)) or 0) + 1
 

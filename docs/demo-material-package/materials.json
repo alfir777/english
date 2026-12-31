@@ -1,0 +1,19 @@
+{
+  "materials": [
+    {
+      "content_schema_version": 2,
+      "material_uid": "demo-text-v2",
+      "level": "A1",
+      "category": "reading",
+      "topic": "Demo",
+      "title": "Demo text",
+      "content_blocks": [
+        {
+          "type": "reading",
+          "title": "Hello",
+          "text": "Hello, world!"
+        }
+      ]
+    }
+  ]
+}
