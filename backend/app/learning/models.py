@@ -99,3 +99,20 @@ class HomeworkSubmission(Base):
         DateTime(timezone=True), default=utcnow
     )
     assignment: Mapped["AssignmentModel"] = relationship()
+
+
+class MaterialImportOperation(Base):
+    __tablename__ = "material_import_operations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    administrator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    administrator_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    format: Mapped[str] = mapped_column(String(4), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    report: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

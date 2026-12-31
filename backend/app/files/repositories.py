@@ -6,6 +6,12 @@ from app.learning.models import LessonModel
 
 
 class FileRepositoryMixin:
+    def system_file_by_sha256(self, sha256: str, mime_type: str, size: int):
+        return self.db.scalar(select(StoredFileModel).where(
+            StoredFileModel.sha256 == sha256, StoredFileModel.mime_type == mime_type,
+            StoredFileModel.size == size, StoredFileModel.is_system.is_(True),
+            StoredFileModel.pending_delete.is_(False),
+        ).order_by(StoredFileModel.uploaded_at).limit(1))
     def parent_has_children(self, parent_id: int) -> bool:
         return self.db.scalar(select(UserModel.id).where(UserModel.parent_id == parent_id).limit(1)) is not None
 

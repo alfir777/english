@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.access_contexts import AccessContextService
@@ -20,8 +20,18 @@ from app.core.schemas import CsrfBody
 from app.core.security import hasher
 from app.core.serializers import public_user
 from app.dependencies import get_repo
+from app.files.api import storage_adapter
+from app.learning.import_history import get_operation, list_operations, save_operation
 from app.learning.library import LibraryService
-from app.learning.library_schemas import LibraryMaterialBody, LibraryMaterialPatchBody
+from app.learning.library_schemas import (
+    LibraryMaterialBody,
+    LibraryMaterialPatchBody,
+    MaterialExportBody,
+    MaterialImportBody,
+)
+from app.learning.material_export import MaterialExportService
+from app.learning.material_import import MaterialImportService
+from app.learning.zip_import import ZipMaterialImportService
 from app.repositories import SqlAlchemyRepository
 from app.teaching.schemas import ExerciseBody, LessonBody, NewLessonBody, SignupBody
 from app.teaching.use_cases import TeacherService
@@ -80,6 +90,88 @@ def create_admin_library_material(
 ):
     check_csrf(request, body.csrf)
     return LibraryService(repo).create(actor, body.model_dump(exclude={"csrf"}))
+
+
+@router.post("/library/import/preview")
+def preview_admin_library_import(
+    request: Request, body: MaterialImportBody,
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    return MaterialImportService(repo).preview(actor, body.data)[0]
+
+
+@router.post("/library/import")
+def import_admin_library_materials(
+    request: Request, body: MaterialImportBody,
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    service = MaterialImportService(repo)
+    preview = None
+    try:
+        preview = service.preview(actor, body.data)[0]
+        result = service.import_materials(actor, body.data, overwrite_conflicts=body.overwrite_conflicts)
+    except Exception as error:
+        repo.rollback()
+        save_operation(repo, actor, body.source_filename, "json", preview=preview, error=error)
+        raise
+    save_operation(repo, actor, body.source_filename, "json", result=result, preview=preview)
+    return result
+
+
+@router.post("/library/import/zip/preview")
+def preview_admin_library_zip_import(
+    request: Request, file: UploadFile = File(...), csrf: str = Form(...),
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, csrf)
+    return ZipMaterialImportService(repo, storage_adapter()).preview(actor, file)
+
+
+@router.post("/library/import/zip")
+def import_admin_library_zip(
+    request: Request, file: UploadFile = File(...), csrf: str = Form(...),
+    overwrite_conflicts: bool = Form(False), actor: User = Depends(current_admin),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, csrf)
+    service = ZipMaterialImportService(repo, storage_adapter())
+    preview = None
+    try:
+        preview = service.preview(actor, file)
+        result = service.import_package(actor, file, overwrite_conflicts=overwrite_conflicts)
+    except Exception as error:
+        repo.rollback()
+        save_operation(repo, actor, file.filename, "zip", preview=preview, error=error)
+        raise
+    save_operation(repo, actor, file.filename, "zip", result=result, preview=preview)
+    return result
+
+
+@router.get("/library/import/history")
+def admin_library_import_history(
+    offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    return list_operations(repo, offset=offset, limit=limit)
+
+
+@router.get("/library/import/history/{operation_id}")
+def admin_library_import_operation(
+    operation_id: int, actor: User = Depends(current_admin),
+    repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    return get_operation(repo, operation_id)
+
+
+@router.post("/library/export")
+def export_admin_library_materials(
+    request: Request, body: MaterialExportBody,
+    actor: User = Depends(current_admin), repo: SqlAlchemyRepository = Depends(get_repo),
+):
+    check_csrf(request, body.csrf)
+    return MaterialExportService(repo, storage_adapter()).response(actor, body.material_ids, body.format)
 
 
 @router.patch("/library/materials/{material_id}")

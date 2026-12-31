@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, BookOpen, Eye, Filter, Pencil, Plus, Copy, Send } from 'lucide-react';
+import { Archive, BookOpen, Eye, Filter, Pencil, Plus, Copy, Send, Upload, Download } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Session } from '@/entities/session';
@@ -8,6 +8,8 @@ import { api, mutate } from '@/shared/api';
 import { useUi } from '@/shared/i18n';
 import { MaterialEditor, type MaterialDraft } from './MaterialEditor';
 import { TeacherLibraryCatalog } from './TeacherLibraryCatalog';
+import { MaterialImportDialog } from './MaterialImportDialog';
+import { ImportHistory } from './ImportHistory';
 import {
   EmptyState,
   ErrorView,
@@ -73,6 +75,9 @@ export function LibraryPage({ session }: { session: Session }) {
   const [previewRequested, setPreviewRequested] = useState(false);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Material | 'new' | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState('');
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
@@ -127,6 +132,7 @@ export function LibraryPage({ session }: { session: Session }) {
     .filter((item) => (category === 'all' || item.category === category) && (level === 'all' || item.level === level))
     .flatMap((item) => item.items) ?? [];
   const uniqueTopics = [...new Set(topics)].sort((a, b) => a.localeCompare(b));
+  const visibleIds = materials.data?.items.map((item) => item.id) ?? [];
 
   async function saveMaterial(draft: MaterialDraft, publish: boolean) {
     if (!editing) return;
@@ -191,6 +197,27 @@ export function LibraryPage({ session }: { session: Session }) {
       await queryClient.invalidateQueries({ queryKey: ['library'] });
       setToast(t('Материал скопирован'));
     } catch (error) { setProblem((error as Error).message); }
+  }
+
+  async function exportMaterials(ids: number[], format: 'json' | 'zip') {
+    setExporting(true); setProblem('');
+    try {
+      const response = await fetch('/api/v1/admin/library/export', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csrf: session.csrf, material_ids: ids, format }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || t('Не удалось экспортировать материалы'));
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url; link.download = `materials.${format}`; document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setToast(t('Экспорт готов'));
+    } catch (error) { setProblem((error as Error).message); }
+    finally { setExporting(false); }
   }
 
   function startCreate() {
@@ -270,11 +297,12 @@ export function LibraryPage({ session }: { session: Session }) {
         eyebrow={t(isAdmin ? 'Администрирование' : 'Преподаватель')}
         title={t('Библиотека материалов')}
         description={t('Системные материалы и личные материалы преподавателя.')}
-        action={<button type="button" className={primaryButton} onClick={startCreate}><Plus size={16} />{t('Новый материал')}</button>}
+        action={<div className="flex flex-wrap gap-2"><button type="button" className={quietButton} onClick={() => setImportOpen(true)}><Upload size={16} />{t('Импорт материалов')}</button><button type="button" className={primaryButton} onClick={startCreate}><Plus size={16} />{t('Новый материал')}</button></div>}
       />
       <Message error={problem} />
       {structure.error || materials.error ? <ErrorView message={structure.error?.message || materials.error?.message} /> : null}
       <DataTableToolbar resultCount={materials.data?.total} resultLabel={(count) => t('Найдено материалов: ${}', { value0: count })} className="items-center gap-2">
+        {selectedIds.length > 0 && <div className="flex items-center gap-2"><span className="text-sm">{t('Выбрано')}: {selectedIds.length}</span><ActionMenu><button type="button" disabled={exporting} onClick={() => void exportMaterials(selectedIds, 'json')}><Download size={15}/>{t('Экспорт JSON')}</button><button type="button" disabled={exporting} onClick={() => void exportMaterials(selectedIds, 'zip')}><Download size={15}/>{t('Экспорт ZIP')}</button></ActionMenu><button type="button" className={quietButton} onClick={() => setSelectedIds([])}>{t('Сбросить выбор')}</button></div>}
         <input className={`${field} h-10 w-full md:w-[320px] md:shrink-0`} placeholder={t('Поиск материалов')} aria-label={t('Поиск материалов')} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
         <Select ariaLabel={t('Уровень')} value={level} onValueChange={(value) => { setLevel(value); setPage(0); }} className="h-10 w-full md:w-[132px] md:shrink-0" options={[{ value: 'all', label: t('Все уровни') }, ...['A0','A1','A2','B1','B2','C1','C2'].map((value) => ({ value, label: value }))]} />
         <Select ariaLabel={t('Категория')} value={category} onValueChange={(value) => { setCategory(value); setTopic('all'); setPage(0); }} className="h-10 w-full md:w-[172px] md:shrink-0" options={[{ value: 'all', label: t('Все категории') }, ...categories.map((value) => ({ value, label: t(value[0].toUpperCase() + value.slice(1)) }))]} />
@@ -288,15 +316,18 @@ export function LibraryPage({ session }: { session: Session }) {
       </DataTableToolbar>
       {materials.isLoading || structure.isLoading ? <Loading /> : materials.data?.items.length ? (
         <DataTable>
-          <colgroup><col className="w-[42%]"/><col className="w-[10%]"/><col className="w-[18%]"/><col className="w-[18%]"/><col className="w-[12%]"/></colgroup>
-          <thead><tr><th className={`${th} w-[42%]`}>{t('Материал')}</th><th className={th}>{t('Уровень')}</th><th className={th}>{t('Категория')}</th><th className={th}>{t('Статус')}</th><th className={`${th} text-right`}>{t('Действия')}</th></tr></thead>
+          <colgroup><col className="w-9"/><col className="w-[40%]"/><col className="w-[10%]"/><col className="w-[18%]"/><col className="w-[18%]"/><col className="w-[12%]"/></colgroup>
+          <thead><tr><th className={th}><input type="checkbox" aria-label={t('Выбрать страницу')} checked={visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id))} onChange={(event) => setSelectedIds(event.target.checked ? [...new Set([...selectedIds, ...visibleIds])] : selectedIds.filter((id) => !visibleIds.includes(id)))} /></th><th className={`${th} w-[40%]`}>{t('Материал')}</th><th className={th}>{t('Уровень')}</th><th className={th}>{t('Категория')}</th><th className={th}>{t('Статус')}</th><th className={`${th} text-right`}>{t('Действия')}</th></tr></thead>
           <tbody>{materials.data.items.map((item) => <tr key={item.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50/60 dark:border-slate-800 dark:hover:bg-slate-800/40">
+            <td className={td}><input type="checkbox" aria-label={`${t('Выбрать')} ${item.title}`} checked={selectedIds.includes(item.id)} onChange={(event) => setSelectedIds(event.target.checked ? [...selectedIds, item.id] : selectedIds.filter((id) => id !== item.id))}/></td>
             <td className={`${td} max-w-0`}><div className="flex min-w-0 items-center gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"><BookOpen size={16}/></span><div className="min-w-0"><button type="button" className="block max-w-full truncate text-left font-medium text-stone-900 hover:text-emerald-800 hover:underline dark:text-slate-100 dark:hover:text-emerald-300" onClick={() => startEdit(item)}>{item.title || t('Без названия')}</button><p className="truncate text-xs text-stone-500 dark:text-slate-400">{item.topic || t('Тема не выбрана')}</p></div></div></td>
             <td className={td}><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">{item.level}</span></td><td className={`${td} truncate`}>{t(item.category[0].toUpperCase() + item.category.slice(1))}</td>
             <td className={td}><Pill tone={item.archived ? 'gray' : item.published ? 'green' : 'orange'}>{t(item.archived ? 'Архив' : item.published ? 'Опубликован' : 'Черновик')}</Pill></td>
             <td className={`${td} text-right`}><ActionMenu>
               {item.can_edit && <button type="button" onClick={() => startEdit(item)}><Pencil size={15}/>{t('Редактировать')}</button>}
               <button type="button" onClick={() => startPreview(item)}><Eye size={15}/>{t('Предпросмотр')}</button>
+              <button type="button" disabled={exporting} onClick={() => void exportMaterials([item.id], 'json')}><Download size={15}/>{t('Экспорт JSON')}</button>
+              <button type="button" disabled={exporting} onClick={() => void exportMaterials([item.id], 'zip')}><Download size={15}/>{t('Экспорт ZIP')}</button>
               {(item.can_edit || (item.library_type === 'system' && !isAdmin)) && <button type="button" onClick={() => void duplicateMaterial(item)}><Copy size={15}/>{t('Дублировать')}</button>}
               {item.can_edit && !item.published && !item.archived && <button type="button" onClick={() => void updateStatus(item, { published: true })}><Send size={15}/>{t('Опубликовать')}</button>}
               {item.can_edit && <button type="button" onClick={() => void updateStatus(item, item.archived ? { archived: false } : { archived: true })}><Archive size={15}/> {t(item.archived ? 'Восстановить' : 'Архивировать')}</button>}
@@ -306,6 +337,8 @@ export function LibraryPage({ session }: { session: Session }) {
       ) : <EmptyState title={t('Материалы не найдены')} text={t('Измените фильтры или создайте новый материал.')} action={<button type="button" className={primaryButton} onClick={startCreate}><Plus size={16} />{t('Новый материал')}</button>} />}
       {materials.data && materials.data.total > 50 && <div className="mt-4 flex justify-end gap-2"><button type="button" className={quietButton} disabled={page === 0} onClick={() => setPage((value) => value - 1)}>{t('Назад')}</button><span className="px-2 py-2 text-sm">{page + 1}</span><button type="button" className={quietButton} disabled={(page + 1) * 50 >= materials.data.total} onClick={() => setPage((value) => value + 1)}>{t('Далее')}</button></div>}
       <Toast message={toast} onDismiss={() => setToast('')} />
+      <ImportHistory />
+      {importOpen && <MaterialImportDialog csrf={session.csrf} onClose={() => setImportOpen(false)} onImported={() => { void queryClient.invalidateQueries({ queryKey: ['library'] }); setStatus('draft'); setPage(0); }} onOpenDraft={(id) => { setImportOpen(false); setSearchParams((current) => { const next = new URLSearchParams(current); next.set('edit', String(id)); return next; }); }} />}
     </div>
   );
 }

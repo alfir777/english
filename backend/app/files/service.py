@@ -36,11 +36,13 @@ class FileService:
                 return True
         return False
 
-    def validate_blocks(self, viewer, blocks: list[dict]) -> None:
+    def validate_blocks(self, viewer, blocks: list[dict], *, pending_file_ids=frozenset()) -> None:
         for index, block in enumerate(blocks):
             if block.get("type") not in FILE_BLOCKS:
                 continue
             file_id = block.get("file_id")
+            if file_id in pending_file_ids:
+                continue
             if file_id is not None and not isinstance(file_id, str):
                 raise InvalidInput("file_not_available", errors=[{"loc": ["content_blocks", index, "file_id"], "type": "invalid_file"}])
             if not file_id:
@@ -83,6 +85,35 @@ class FileService:
             raise Unavailable("file_storage_unavailable") from error
         finally:
             source.close()
+
+    def stage_system_file(self, viewer, source, fields):
+        """Upload and add metadata to the caller's transaction; return its object key."""
+        viewer = require_role(viewer, "teacher")
+        if not viewer.is_superuser:
+            raise Forbidden("admin_required")
+        if not self.storage:
+            raise Unavailable("file_storage_unavailable")
+        file_id = str(uuid4())
+        key = f"learning/{file_id}/{fields['sha256']}"
+        try:
+            self.storage.put(key, source, fields["mime_type"])
+        except Exception as error:
+            # A failed multipart upload may already have created the object.
+            try:
+                self.storage.delete(key)
+            except Exception:
+                pass
+            raise Unavailable("file_storage_unavailable") from error
+        try:
+            self.repo.add_file({"id": file_id, "object_key": key, "owner_id": viewer.id,
+                                "is_system": True, **fields})
+        except Exception:
+            try:
+                self.storage.delete(key)
+            except Exception:
+                pass
+            raise
+        return file_id, key
 
     def list(self, viewer):
         viewer = require_role(viewer, "teacher")

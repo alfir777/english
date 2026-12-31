@@ -29,6 +29,9 @@ class ObjectStorage:
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
 
+    def download(self, key: str, destination) -> None:
+        self.client.download_fileobj(self.bucket, key, destination)
+
     def url(self, key: str, name: str, *, download: bool = False) -> str:
         # RFC 5987 filename works for Unicode names and keeps the response private.
         from urllib.parse import quote
